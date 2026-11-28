@@ -1375,6 +1375,7 @@ export const translations = {
     // Settings
     settings: {
       title: "Settings",
+      erpData: "ERP data",
       general: "General",
       generalSettings: "General Settings",
       generalDescription:
@@ -4137,6 +4138,7 @@ export const translations = {
     // Settings
     settings: {
       title: "الإعدادات",
+      erpData: "بيانات ERP",
       general: "عام",
       generalSettings: "الإعدادات العامة",
       generalDescription: "تكوين التفضيلات العامة والإعدادات الإقليمية",

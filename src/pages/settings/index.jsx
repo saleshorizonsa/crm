@@ -9,6 +9,10 @@ import CalendarSettings from "./components/CalendarSettings";
 import { useAuth } from "../../contexts/AuthContext";
 import { settingsService } from "../../services/supabaseService";
 import { useLanguage } from "../../i18n";
+// Session 50: the ERP data tab — admin, director, head, manager, and only once
+// erp_invoice_data_enabled() exists (before the migration this page is as it was).
+import ErpDataSettings from "./components/erp/ErpDataSettings";
+import { canUseErp, useErpEnabled } from "../../services/erpService";
 
 const Settings = () => {
   const { user, userProfile } = useAuth();
@@ -17,6 +21,7 @@ const Settings = () => {
   const [settings, setSettings] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const erpOn = useErpEnabled(canUseErp(userProfile?.role));
 
   useEffect(() => {
     if (user?.id) {
@@ -64,6 +69,7 @@ const Settings = () => {
     },
     { id: "notifications", label: t("dashboard.notifications"), icon: "Bell"     },
     { id: "calendar",      label: t("nav.calendar"),            icon: "Calendar"  },
+    ...(erpOn ? [{ id: "erp", label: t("settings.erpData"), icon: "Database" }] : []),
   ];
 
   // Defence-in-depth: viewer must not reach settings
@@ -114,6 +120,7 @@ const Settings = () => {
                     {tab.icon === "DollarSign" && "💰"}
                     {tab.icon === "Bell" && "🔔"}
                     {tab.icon === "Calendar" && "📅"}
+                    {tab.icon === "Database" && "🗄️"}
                   </span>
                   <span>{tab.label}</span>
                 </button>
@@ -152,6 +159,7 @@ const Settings = () => {
                     />
                   )}
                   {activeTab === "calendar" && <CalendarSettings />}
+                  {activeTab === "erp" && erpOn && <ErpDataSettings />}
                 </>
               )}
             </div>
