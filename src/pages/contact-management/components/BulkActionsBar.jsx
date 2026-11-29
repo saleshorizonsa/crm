@@ -3,7 +3,7 @@ import Icon from "../../../components/AppIcon";
 import Button from "../../../components/ui/Button";
 import { useLanguage } from "../../../i18n";
 
-const BulkActionsBar = ({ selectedCount, onDelete, onSetStrategy }) => {
+const BulkActionsBar = ({ selectedCount, onDelete, onSetStrategy, onSetDivision }) => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const { t } = useLanguage();
 
@@ -44,6 +44,13 @@ const BulkActionsBar = ({ selectedCount, onDelete, onSetStrategy }) => {
               <Button variant="outline" size="sm" onClick={onSetStrategy} className="transition-enterprise" data-testid="bulk-set-strategy">
                 <Icon name="Flag" size={14} className="mr-2" />
                 {t("strategy.set")}
+              </Button>
+            )}
+            {/* Customer's division (session 51a): managers and above, once the feature is on. */}
+            {onSetDivision && (
+              <Button variant="outline" size="sm" onClick={onSetDivision} className="transition-enterprise" data-testid="bulk-set-division">
+                <Icon name="Layers" size={14} className="mr-2" />
+                {t("custDivision.set")}
               </Button>
             )}
             <Button

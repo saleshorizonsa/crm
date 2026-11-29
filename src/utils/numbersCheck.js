@@ -76,6 +76,8 @@ import {
 } from 'services/reportService';
 import { fetchExportFlags, fetchExportDivision } from 'utils/exportCustomers';
 import { classifyTargetCustomers, BY_CUSTOMERS } from 'utils/targetExportDivision';
+import { probeCustomerDivision } from 'utils/customerDivision';
+import { fetchAllRows } from 'utils/fetchAllRows';
 
 // THE NUMBERS CHECK — every figure the app shows for one scope, beside ONE
 // reference figure.
@@ -1093,6 +1095,118 @@ async function buildDivisionAttributionRows({ companyId, bundle }) {
  * asserted — the forms refuse them now, and which division each half belongs
  * to is for a person to decide.
  */
+/**
+ * RECORDS FOLLOW THEIR CUSTOMER'S DIVISION (session 51a).
+ *
+ * A customer resolves to Export when export, else to its own division
+ * (contacts.division_id, when it is this company's) — customer_division_for in
+ * migrations/customer_division.sql. Its records must be there:
+ *   deals          every stage, invoiced history included
+ *   plan items     every status
+ *   future orders  pending
+ *   by-customer targets whose customers all resolve to one division
+ * Each must be 0. All periods, like the attribution rows. Nothing at all until
+ * customer_division_enabled() exists (one info row says so).
+ */
+async function buildCustomerDivisionRows({ companyId, bundle }) {
+  const label = "Records not in their customer's division";
+  const on = await probeCustomerDivision();
+  if (!on) {
+    return [row({
+      label: `${label}: not on yet`, value: 0, expected: null, kind: 'count',
+      note: 'customer_division_enabled() was not found; migrations/customer_division.sql is not applied here.',
+    })];
+  }
+  const nameOf = new Map((bundle.users || []).map((u) => [u.id, u.full_name || u.email || u.id]));
+  const [{ data: divs, error: divErr }, own, exp] = await Promise.all([
+    supabase.from('sales_divisions').select('id, name').eq('company_id', companyId),
+    fetchAllRows(() => supabase.from('contacts').select('id, division_id, company_name', { count: 'exact' }).not('division_id', 'is', null)),
+    fetchAllRows(() => supabase.from('contacts').select('id, company_name', { count: 'exact' }).eq('is_export', true)),
+  ]);
+  const failed = divErr || own.error || exp.error;
+  if (failed) {
+    return [row({ label: `${label}: not readable`, value: 0, expected: null, kind: 'count', note: failed.message })];
+  }
+  const divName = new Map((divs || []).map((d) => [d.id, d.name]));
+  const exportDiv = (divs || []).find((d) => String(d.name).trim().toLowerCase() === 'export') || null;
+  const want = new Map(); // contactId -> the division its records belong in
+  (own.data || []).forEach((c) => { if (divName.has(c.division_id)) want.set(c.id, c.division_id); });
+  if (exportDiv) (exp.data || []).forEach((c) => { want.set(c.id, exportDiv.id); });
+  const ids = [...want.keys()];
+
+  const TABLES = [
+    { what: 'deals', table: 'deals', cols: 'id, contact_id, division_id, owner_id, title, stage', text: (r) => r.title, extra: (q) => q },
+    {
+      what: 'plan items', table: 'opportunities', cols: 'id, contact_id, division_id, owner_id, customer_name, expected_month, status',
+      text: (r) => `${r.customer_name} ${String(r.expected_month || '').slice(0, 7)}`, extra: (q) => q,
+    },
+    {
+      what: 'future orders (pending)', table: 'future_orders', cols: 'id, contact_id, division_id, owner_id, customer_name, status',
+      text: (r) => r.customer_name, extra: (q) => q.eq('status', 'pending'),
+    },
+  ];
+  const out = [];
+  for (const t of TABLES) {
+    const wrong = [];
+    let readError = null;
+    for (let i = 0; i < ids.length && !readError; i += 200) {
+      // eslint-disable-next-line no-await-in-loop
+      const { data, error } = await t.extra(supabase.from(t.table).select(t.cols)
+        .eq('company_id', companyId).in('contact_id', ids.slice(i, i + 200)));
+      if (error) { readError = error; break; }
+      (data || []).forEach((r) => { if (r.division_id !== want.get(r.contact_id)) wrong.push(r); });
+    }
+    if (readError) {
+      out.push(row({ label: `${label} — ${t.what}: not readable`, value: 0, expected: null, kind: 'count', note: readError.message }));
+      // eslint-disable-next-line no-continue
+      continue;
+    }
+    out.push(row({
+      label: `${label} — ${t.what}`,
+      value: wrong.length,
+      expected: 0,
+      kind: 'count',
+      note: wrong.length
+        ? wrong.slice(0, 5).map((r) => `${t.text(r)} (${nameOf.get(r.owner_id) || '?'}): in ${divName.get(r.division_id) || 'no division'}, belongs in ${divName.get(want.get(r.contact_id))}`).join('; ')
+          + (wrong.length > 5 ? ` … and ${wrong.length - 5} more` : '')
+        : `${ids.length} customer${ids.length === 1 ? '' : 's'} with a division (incl. export) checked`,
+    }));
+  }
+
+  // By-customer targets whose customers all resolve to ONE division.
+  const { data: targets, error: tErr } = await supabase.from('sales_targets')
+    .select('id, assigned_to, period_start, division_id').eq('company_id', companyId).eq('target_type', BY_CUSTOMERS);
+  if (tErr) {
+    out.push(row({ label: `${label} — by-customer targets: not readable`, value: 0, expected: null, kind: 'count', note: tErr.message }));
+    return out;
+  }
+  const lines = new Map((targets || []).map((x) => [x.id, []]));
+  const tids = [...lines.keys()];
+  for (let i = 0; i < tids.length; i += 200) {
+    // eslint-disable-next-line no-await-in-loop
+    const { data } = await supabase.from('client_targets').select('sales_target_id, contact_id').in('sales_target_id', tids.slice(i, i + 200));
+    (data || []).forEach((l) => lines.get(l.sales_target_id)?.push(l.contact_id));
+  }
+  const wrongT = [];
+  (targets || []).forEach((x) => {
+    const cs = lines.get(x.id) || [];
+    if (!cs.length) return;
+    const resolved = [...new Set(cs.map((c) => want.get(c) || null))];
+    if (resolved.length === 1 && resolved[0] && x.division_id !== resolved[0]) wrongT.push({ ...x, should: resolved[0] });
+  });
+  out.push(row({
+    label: `${label} — by-customer targets`,
+    value: wrongT.length,
+    expected: 0,
+    kind: 'count',
+    note: wrongT.length
+      ? wrongT.slice(0, 5).map((x) => `${nameOf.get(x.assigned_to) || '?'} ${String(x.period_start || '').slice(0, 7)}: in ${divName.get(x.division_id) || 'no division'}, belongs in ${divName.get(x.should)}`).join('; ')
+        + (wrongT.length > 5 ? ` … and ${wrongT.length - 5} more` : '')
+      : 'every by-customer target whose customers share a division is in it',
+  }));
+  return out;
+}
+
 async function buildExportTargetRows({ companyId, bundle }) {
   const label = 'By-customer targets whose customers are all export but the target is not in Export';
   const nameOf = new Map((bundle.users || []).map((u) => [u.id, u.full_name || u.email || u.id]));
@@ -2643,6 +2757,12 @@ export async function runNumbersCheck({ companyId, start, end, scope, viewer = n
       fn: 'classifyTargetCustomers',
       rows: exportTargetRows,
     });
+  }
+
+  // ── Records follow their customer's division (session 51a) ──────────────
+  const customerDivisionRows = await buildCustomerDivisionRows({ companyId, bundle });
+  if (customerDivisionRows.length) {
+    groups.push({ screen: "Customer's division", fn: 'customer_division_for', rows: customerDivisionRows });
   }
 
   // ── The coverage rail's drill-down (2026-10-07) ──────────────────────────

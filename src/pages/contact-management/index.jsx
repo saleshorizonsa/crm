@@ -20,6 +20,12 @@ import {
 } from "utils/customerStrategy";
 import { StrategyFilterChips, SetStrategyDialog } from "../../components/strategy/StrategyBadge";
 import { StrategyChangesTab } from "../../components/strategy/StrategyPanels";
+import {
+  useCustomerDivisionEnabled, useCustomerDivisions, customerDivisionOfId, canSetCustomerDivision,
+} from "utils/customerDivision";
+import {
+  CustomerDivisionFilter, SetCustomerDivisionDialog, customerDivisionKey,
+} from "../../components/customerDivision/CustomerDivision";
 
 // Customer strategy (session 48): who sees the "Strategy changes" tab.
 const STRATEGY_CHANGES_ROLES = ["manager", "director", "head", "admin"];
@@ -49,6 +55,14 @@ const ContactManagement = () => {
   const [strategyFilter, setStrategyFilter] = useState([]);
   const [bulkStrategy, setBulkStrategy] = useState(false);
   const { map: strategyMap, version: strategyVersion } = useCustomerStrategies(contacts.map((c) => c.id));
+  // Customer's division (session 51a). Nothing below shows until the feature is on.
+  const divisionOn = useCustomerDivisionEnabled();
+  const mayManageDivision = divisionOn && canSetCustomerDivision(userProfile?.role);
+  const [divisionFilter, setDivisionFilter] = useState([]);
+  const [bulkDivision, setBulkDivision] = useState(false);
+  const { map: divisionMap, version: divisionVersion } = useCustomerDivisions(contacts.map((c) => c.id));
+  // "Team customers" is offered to whoever may manage either strategy or division.
+  const mayTeamScope = mayManage || mayManageDivision;
 
   // Reload whenever the authenticated user OR the active company changes.
   // The CompanySwitcher changes company?.id, so it MUST be in the deps —
@@ -271,9 +285,14 @@ const ContactManagement = () => {
       filtered = filtered.filter((contact) => wanted.has(strategyOfId(strategyMap, contact.id)));
     }
 
+    if (divisionOn && divisionFilter.length) {
+      const wanted = new Set(divisionFilter);
+      filtered = filtered.filter((contact) => wanted.has(customerDivisionKey(contact, customerDivisionOfId(divisionMap, contact.id))));
+    }
+
     return filtered;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contacts, filters, strategyOn, strategyFilter, strategyVersion]);
+  }, [contacts, filters, strategyOn, strategyFilter, strategyVersion, divisionOn, divisionFilter, divisionVersion]);
 
   // Defence-in-depth: viewer must not reach contact management
   if (userProfile?.role === "viewer") {
@@ -312,7 +331,7 @@ const ContactManagement = () => {
           </Button>
         </div>
 
-        {(mayManage || mayReviewChanges) && (
+        {(mayTeamScope || mayReviewChanges) && (
           <div className="mb-4 flex flex-wrap items-center gap-3" data-testid="customers-strategy-bar">
             {mayReviewChanges && (
               <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5" role="tablist">
@@ -323,7 +342,7 @@ const ContactManagement = () => {
                 ))}
               </div>
             )}
-            {mayManage && tab === "customers" && (
+            {mayTeamScope && tab === "customers" && (
               <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
                 {[["mine", t("strategy.mine")], ["team", t("strategy.team")]].map(([id, label]) => (
                   <button key={id} type="button" aria-pressed={scope === id} data-testid={`customers-scope-${id}`}
@@ -352,12 +371,16 @@ const ContactManagement = () => {
                 selectedCount={selectedRows.length}
                 onDelete={() => handleDeleteContacts(selectedRows)}
                 onSetStrategy={mayManage ? () => setBulkStrategy(true) : undefined}
+                onSetDivision={mayManageDivision ? () => setBulkDivision(true) : undefined}
               />
             )}
           </div>
 
           {strategyOn && (
             <StrategyFilterChips value={strategyFilter} onChange={setStrategyFilter} />
+          )}
+          {divisionOn && (
+            <CustomerDivisionFilter companyId={company?.id} value={divisionFilter} onChange={setDivisionFilter} />
           )}
 
           {/* Contact List */}
@@ -370,6 +393,8 @@ const ContactManagement = () => {
               isLoading={isLoading}
               sort={filters.sort}
               strategyOn={strategyOn}
+              divisionOn={divisionOn}
+              companyId={company?.id}
             />
           </div>
           <div className="lg:hidden">
@@ -382,6 +407,15 @@ const ContactManagement = () => {
         </div>
         )}
       </main>
+
+      {bulkDivision && (
+        <SetCustomerDivisionDialog
+          contacts={contacts.filter((c) => selectedRows.includes(c.id))}
+          companyId={company?.id}
+          onClose={() => setBulkDivision(false)}
+          onSaved={() => {}}
+        />
+      )}
 
       {bulkStrategy && (
         <SetStrategyDialog

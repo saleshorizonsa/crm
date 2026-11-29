@@ -5,6 +5,7 @@ import LeadScoreBadge from "../../../components/ui/LeadScoreBadge";
 import { Edit2Icon } from "lucide-react";
 import { useLanguage } from "../../../i18n";
 import { StrategyControl } from "../../../components/strategy/StrategyBadge";
+import { CustomerDivisionControl } from "../../../components/customerDivision/CustomerDivision";
 
 const NUMERIC_KEYS = new Set(["lead_score"]);
 
@@ -16,6 +17,8 @@ const ContactTable = ({
   isLoading,
   sort, // "hottest" | "coldest" | "" — set from ContactFilters
   strategyOn = false, // customer strategy column (session 48)
+  divisionOn = false, // customer's division column (session 51a)
+  companyId = null,
 }) => {
   const [hoveredRow, setHoveredRow] = useState(null);
   const [sortConfig, setSortConfig] = useState({ key: null, direction: "asc" });
@@ -205,6 +208,11 @@ const ContactTable = ({
                   <span className="text-sm font-medium text-muted-foreground">{t("strategy.label")}</span>
                 </th>
               )}
+              {divisionOn && (
+                <th className="text-left px-4 py-3">
+                  <span className="text-sm font-medium text-muted-foreground">{t("custDivision.label")}</span>
+                </th>
+              )}
               <th className="text-right px-4 py-3">
                 <span className="text-sm font-medium text-muted-foreground">
                   {t("common.actions")}
@@ -290,6 +298,11 @@ const ContactTable = ({
                 {strategyOn && (
                   <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     <StrategyControl contactId={contact.id} compact />
+                  </td>
+                )}
+                {divisionOn && (
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <CustomerDivisionControl contact={contact} companyId={companyId} compact />
                   </td>
                 )}
                 <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>

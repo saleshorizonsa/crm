@@ -8,8 +8,13 @@ import LogActivityModal from "../../../components/LogActivityModal";
 import ActivityTimeline from "../../../components/ActivityTimeline";
 import ExportCustomerToggle from "../../../components/ExportCustomerToggle";
 import { StrategyDetailSection } from "../../../components/strategy/StrategyPanels";
+import { CustomerDivisionDetailSection } from "../../../components/customerDivision/CustomerDivision";
+import { useAuth } from "../../../contexts/AuthContext";
+import { customerCompanyId } from "utils/customerStrategy";
 
 const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen }) => {
+  // Customer's division (session 51a): the customer's own company, else the active one.
+  const { company: activeCompany } = useAuth();
   const { t } = useLanguage();
   const [formData, setFormData] = useState({
     first_name: "",
@@ -265,6 +270,11 @@ const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen }) => {
 
             {/* Customer strategy (session 48) — nothing until the feature is on. */}
             {contact?.id && <StrategyDetailSection contactId={contact.id} />}
+
+            {/* Customer's division (session 51a) — nothing until the feature is on. */}
+            {contact?.id && (
+              <CustomerDivisionDetailSection contact={contact} companyId={customerCompanyId(contact) || activeCompany?.id || null} />
+            )}
 
             {/* Activity History — only shown when editing an existing contact */}
             {contact?.id && (
