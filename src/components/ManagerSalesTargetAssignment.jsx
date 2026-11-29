@@ -11,7 +11,9 @@ import { capitalize } from "utils/helper";
 import { ownAllocation, sumTargetAmount } from "utils/selfTarget";
 import { formatLocalDateYMD } from "utils/dateFormat";
 import { supabase } from "../lib/supabase";
-import DivisionPicker from "./DivisionPicker";
+import DivisionPicker, { useDivisionChoice } from "./DivisionPicker";
+import TargetExportNotice from "./TargetExportNotice";
+import { useTargetExportLock, targetFormCustomerIds } from "utils/targetExportDivision";
 import AnnualAllocationBanner from "./AnnualAllocationBanner";
 import {
   fetchAdditionalDivisions, MAX_DIVISIONS_PER_USER,
@@ -54,6 +56,11 @@ const ManagerSalesTargetAssignment = ({
     periodEnd: editingTarget?.period_end || "",
     notes: editingTarget?.notes || "",
   });
+  // Which division this target belongs to (see DivisionPicker). Only a change
+  // of person resets it (session 50a); an edit starts from the stored one.
+  const {
+    divisionId, setDivisionId, prefill: prefillDivision,
+  } = useDivisionChoice(selectedSubordinate, editingTarget?.division_id);
 
   // Month selection state
   const [selectedMonth, setSelectedMonth] = useState("");
@@ -72,6 +79,7 @@ const ManagerSalesTargetAssignment = ({
   // Effect to update form when editingTarget changes
   useEffect(() => {
     if (editingTarget) {
+      prefillDivision(editingTarget.assigned_to, editingTarget.division_id);
       setSelectedSubordinate(editingTarget.assigned_to || "");
       setTargetType(editingTarget.target_type || "total_value");
       setFormData({
@@ -106,8 +114,16 @@ const ManagerSalesTargetAssignment = ({
   // Client-based target state
   const [clientTargets, setClientTargets] = useState([]);
   const [showCreateClient, setShowCreateClient] = useState(false);
-  // Which division this target belongs to (see DivisionPicker).
-  const [divisionId, setDivisionId] = useState(null);
+  // An export customer's by-customer target is Export (session 50a).
+  const targetCustomerIds = useMemo(() => targetFormCustomerIds(clientTargets), [clientTargets]);
+  const exportLock = useTargetExportLock({
+    companyId,
+    userId: selectedSubordinate,
+    targetType,
+    contactIds: targetCustomerIds,
+    divisionId,
+    editingTargetId: isEditing ? editingTarget?.id : null,
+  });
 
   const [newClient, setNewClient] = useState({
     first_name: "",
@@ -573,6 +589,13 @@ const ManagerSalesTargetAssignment = ({
       return false;
     }
 
+    // Export and local customers in one target, or the export lookup not
+    // finished yet (session 50a).
+    if (exportLock.blockMessage) {
+      setError(exportLock.blockMessage);
+      return false;
+    }
+
     if (!formData.periodStart) {
       setError("Please select a start date");
       return false;
@@ -633,6 +656,8 @@ const ManagerSalesTargetAssignment = ({
       } else if (targetType === PRODUCT_TARGET_TYPE) {
         totalTarget = calculateProductTargetValue(productTargets);
       }
+      // All-export customers: Export, whatever the picker last reported.
+      const divisionToSave = exportLock.locked?.id || divisionId;
 
       // If editing, update the existing target
       if (isEditing) {
@@ -645,7 +670,7 @@ const ManagerSalesTargetAssignment = ({
             periodStart: formData.periodStart,
             periodEnd: formData.periodEnd,
             notes: formData.notes,
-            divisionId,
+            divisionId: divisionToSave,
           }
         );
 
@@ -667,7 +692,7 @@ const ManagerSalesTargetAssignment = ({
       const targetData = {
         assignedTo: selectedSubordinate,
         companyId: companyId,
-        divisionId,
+        divisionId: divisionToSave,
         targetAmount: totalTarget,
         currency: preferredCurrency,
         periodType: formData.periodType,
@@ -1060,15 +1085,17 @@ const ManagerSalesTargetAssignment = ({
           )}
         </div>
 
-        {/* Division — ONLY for someone who belongs to more than one. */}
-        {selectedSubordinate && (
-          <DivisionPicker
-            companyId={companyId}
-            userId={selectedSubordinate}
-            value={divisionId}
-            onChange={setDivisionId}
-          />
-        )}
+        {/* Division — ONLY for someone who belongs to more than one, or locked
+            to Export for an export customer's by-customer target. Kept mounted
+            while no one is chosen (it renders nothing then), so the choice
+            survives the form clearing after a save (session 50a). */}
+        <DivisionPicker
+          companyId={companyId}
+          userId={selectedSubordinate || null}
+          value={divisionId}
+          onChange={setDivisionId}
+          locked={exportLock.locked}
+        />
         {/* Target Type Selection */}
         {selectedSubordinate && (
           <div className="space-y-3">
@@ -1344,6 +1371,7 @@ const ManagerSalesTargetAssignment = ({
                 </span>
               </div>
             )}
+            <TargetExportNotice lock={exportLock} />
           </div>
         )}
 

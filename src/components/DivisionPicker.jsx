@@ -20,24 +20,27 @@
 // reason the figures live in utils/: five copies drift, and a division picker
 // that disagrees with itself puts the same business in two divisions again.
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "lib/supabase";
 import { fetchAdditionalDivisions, divisionIdsForUser } from "utils/divisionMembership";
 
 /**
  * Loads the divisions one person belongs to.
  *
- * @returns {{ options: Array<{id: string, name: string}>, primaryId: string|null, loading: boolean }}
+ * @returns {{ options: Array<{id: string, name: string}>, primaryId: string|null, loading: boolean, loadedFor: string|null }}
  *   `options` is primary-first and empty while loading or when the person has
- *   no division at all.
+ *   no division at all. `loadedFor` is the person the options are ABOUT; until
+ *   it equals `userId` they are not this person's (session 50a: acting on the
+ *   empty list a fresh mount starts with is what put a chosen division back to
+ *   the primary).
  */
 export function useDivisionsForUser({ companyId, userId }) {
-  const [state, setState] = useState({ options: [], primaryId: null, loading: false });
+  const [state, setState] = useState({ options: [], primaryId: null, loading: false, loadedFor: null });
 
   useEffect(() => {
     let cancelled = false;
     if (!companyId || !userId) {
-      setState({ options: [], primaryId: null, loading: false });
+      setState({ options: [], primaryId: null, loading: false, loadedFor: null });
       return () => {};
     }
     setState((s) => ({ ...s, loading: true }));
@@ -64,20 +67,53 @@ export function useDivisionsForUser({ companyId, userId }) {
           options: ids.map((id) => ({ id, name: byId[id]?.name || "Unnamed division" })),
           primaryId: user?.sales_division_id || null,
           loading: false,
+          loadedFor: userId,
         });
       } catch (err) {
         // Degrade to "no choice", which is the pre-multi-division behaviour:
         // the picker hides and the trigger supplies the owner's primary. Better
         // than blocking a target assignment because one lookup failed.
         console.error("useDivisionsForUser:", err);
-        if (!cancelled) setState({ options: [], primaryId: null, loading: false });
+        if (!cancelled) setState({ options: [], primaryId: null, loading: false, loadedFor: userId });
       }
     })();
 
     return () => { cancelled = true; };
   }, [companyId, userId]);
 
-  return state;
+  // Only ever an answer about THIS person (the session-25 rule for export
+  // flags): while another person's options are still held, report "loading".
+  return state.loadedFor === userId
+    ? state
+    : { options: [], primaryId: null, loading: !!(companyId && userId), loadedFor: null };
+}
+
+/**
+ * The division a target form is filing its row under, for the person chosen.
+ *
+ * WHAT RESETS IT (session 50a): only choosing a DIFFERENT person. A save that
+ * clears the form, a target-type change, the customer list loading, or picking
+ * the same person again all leave the choice as it was. On 3 Nov a by-customer
+ * target for an export customer went in under the assignee's primary division
+ * because nothing tied it to Export and nothing held the division on screen.
+ *
+ * `prefill(personId, divisionId)` is for an edit: it sets the person and the
+ * stored division together, so loading a row is not mistaken for a person
+ * change that would wipe the division it was loaded with.
+ */
+export function useDivisionChoice(personId, initialDivisionId = null) {
+  const [divisionId, setDivisionId] = useState(initialDivisionId || null);
+  const forPerson = useRef(personId || null);
+  useEffect(() => {
+    if (!personId) return; // a cleared form keeps the choice
+    if (forPerson.current && forPerson.current !== personId) setDivisionId(null);
+    forPerson.current = personId;
+  }, [personId]);
+  const prefill = useCallback((pid, id) => {
+    forPerson.current = pid || null;
+    setDivisionId(id || null);
+  }, []);
+  return { divisionId, setDivisionId, prefill };
 }
 
 /**
@@ -103,19 +139,26 @@ export default function DivisionPicker({
   className = "",
   locked = null,
 }) {
-  const { options, primaryId } = useDivisionsForUser({ companyId, userId });
+  const { options, primaryId, loadedFor } = useDivisionsForUser({ companyId, userId });
+  const loaded = !!userId && loadedFor === userId;
 
   // LOCKED: report the locked division and show it read-only, whatever the
   // person belongs to.
   //
   // And when the lock LIFTS (the customer turned out not to be export, or a
   // different one was chosen), put back what the lock replaced — never leave
-  // the row on Export (session 25).
-  const lockedFromRef = useRef(null);   // { lockedId, previous }
+  // the row on Export (session 25). What it replaced belongs to the person it
+  // was chosen for: if the person changed meanwhile, the new person starts
+  // from their own default instead (session 50a).
+  const lockedFromRef = useRef(null);   // { lockedId, previous, userId }
+  // Set for the one commit in which a lift puts a value back: the default
+  // effect below runs in that same commit with the still-locked value in hand,
+  // and must not overwrite what was just restored with the primary.
+  const restoredRef = useRef(false);
   useEffect(() => {
     if (locked?.id) {
       if (value !== locked.id) {
-        if (!lockedFromRef.current) lockedFromRef.current = { lockedId: locked.id, previous: value ?? null };
+        if (!lockedFromRef.current) lockedFromRef.current = { lockedId: locked.id, previous: value ?? null, userId };
         onChange(locked.id);
       }
       return;
@@ -123,7 +166,10 @@ export default function DivisionPicker({
     const from = lockedFromRef.current;
     if (from) {
       lockedFromRef.current = null;
-      if (value === from.lockedId) onChange(from.previous !== from.lockedId ? from.previous : null);
+      if (value === from.lockedId) {
+        restoredRef.current = true;
+        onChange(from.userId === userId && from.previous !== from.lockedId ? from.previous : null);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locked?.id, value]);
@@ -140,8 +186,15 @@ export default function DivisionPicker({
   // the app the thing that decides, and the trigger (which also covers every
   // other insert path, including the ones with no form at all) the thing that
   // never fires. One rule, in one place.
+  //
+  // NOTHING UNTIL THIS PERSON'S DIVISIONS ARE KNOWN (session 50a). A fresh
+  // mount starts with no options, and treating that as "one division" cleared
+  // the value, so by the time the options arrived whatever had been chosen (or
+  // loaded for an edit) was gone and the primary took its place. A value that
+  // IS one of this person's divisions is never replaced.
   useEffect(() => {
-    if (locked?.id) return;
+    if (restoredRef.current) { restoredRef.current = false; return; }
+    if (locked?.id || !loaded) return;
     if (options.length < 2) {
       if (value) onChange(null);
       return;
@@ -149,7 +202,11 @@ export default function DivisionPicker({
     const valid = options.some((o) => o.id === value);
     if (!valid) onChange(primaryId || options[0].id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options.map((o) => o.id).join(","), primaryId]);
+  }, [loaded, options.map((o) => o.id).join(","), primaryId, value, locked?.id]);
+
+  // No person chosen yet: nothing to show. Forms keep the picker mounted while
+  // the person is cleared, so the choice and the lock memory above survive.
+  if (!userId) return null;
 
   if (locked?.id) {
     return (
