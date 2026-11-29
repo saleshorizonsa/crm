@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Input from "./ui/Input";
 import Select from "./ui/Select";
 import Button from "./ui/Button";
@@ -10,7 +10,9 @@ import { useCurrency } from "../contexts/CurrencyContext";
 import { capitalize } from "utils/helper";
 import { formatLocalDateYMD } from "utils/dateFormat";
 import { supabase } from "../lib/supabase";
-import DivisionPicker from "./DivisionPicker";
+import DivisionPicker, { useDivisionChoice } from "./DivisionPicker";
+import TargetExportNotice from "./TargetExportNotice";
+import { useTargetExportLock, targetFormCustomerIds } from "utils/targetExportDivision";
 import {
   PRODUCT_TARGET_TYPE,
   calculateProductTargetValue,
@@ -48,6 +50,11 @@ const SupervisorSalesTargetAssignment = ({
     periodEnd: editingTarget?.period_end || "",
     notes: editingTarget?.notes || "",
   });
+  // Which division this target belongs to (see DivisionPicker). Only a change
+  // of person resets it (session 50a); an edit starts from the stored one.
+  const {
+    divisionId, setDivisionId, prefill: prefillDivision,
+  } = useDivisionChoice(selectedSalesman, editingTarget?.division_id);
 
   // Month selection state
   const [selectedMonth, setSelectedMonth] = useState("");
@@ -66,6 +73,7 @@ const SupervisorSalesTargetAssignment = ({
   // Effect to update form when editingTarget changes
   useEffect(() => {
     if (editingTarget) {
+      prefillDivision(editingTarget.assigned_to, editingTarget.division_id);
       setSelectedSalesman(editingTarget.assigned_to || "");
       setTargetType(editingTarget.target_type || "total_value");
       setFormData({
@@ -100,8 +108,16 @@ const SupervisorSalesTargetAssignment = ({
   // Client-based target state
   const [clientTargets, setClientTargets] = useState([]);
   const [showCreateClient, setShowCreateClient] = useState(false);
-  // Which division this target belongs to (see DivisionPicker).
-  const [divisionId, setDivisionId] = useState(null);
+  // An export customer's by-customer target is Export (session 50a).
+  const targetCustomerIds = useMemo(() => targetFormCustomerIds(clientTargets), [clientTargets]);
+  const exportLock = useTargetExportLock({
+    companyId,
+    userId: selectedSalesman,
+    targetType,
+    contactIds: targetCustomerIds,
+    divisionId,
+    editingTargetId: isEditing ? editingTarget?.id : null,
+  });
 
   const [newClient, setNewClient] = useState({
     first_name: "",
@@ -309,6 +325,13 @@ const SupervisorSalesTargetAssignment = ({
       return false;
     }
 
+    // Export and local customers in one target, or the export lookup not
+    // finished yet (session 50a).
+    if (exportLock.blockMessage) {
+      setError(exportLock.blockMessage);
+      return false;
+    }
+
     if (!formData.periodStart) {
       setError("Please select a start date");
       return false;
@@ -369,6 +392,8 @@ const SupervisorSalesTargetAssignment = ({
       } else if (targetType === PRODUCT_TARGET_TYPE) {
         totalTarget = calculateProductTargetValue(productTargets);
       }
+      // All-export customers: Export, whatever the picker last reported.
+      const divisionToSave = exportLock.locked?.id || divisionId;
 
       // If editing, update the existing target
       if (isEditing) {
@@ -381,6 +406,9 @@ const SupervisorSalesTargetAssignment = ({
             periodStart: formData.periodStart,
             periodEnd: formData.periodEnd,
             notes: formData.notes,
+            // Sent only when there is one (updateTarget omits a null), so a
+            // single-division salesman's stored division is left alone.
+            divisionId: divisionToSave,
           }
         );
 
@@ -401,7 +429,7 @@ const SupervisorSalesTargetAssignment = ({
       const targetData = {
         assignedTo: selectedSalesman,
         companyId: companyId,
-        divisionId,
+        divisionId: divisionToSave,
         targetAmount: totalTarget,
         currency: preferredCurrency,
         periodType: formData.periodType,
@@ -598,15 +626,17 @@ const SupervisorSalesTargetAssignment = ({
           )}
         </div>
 
-        {/* Division — ONLY for someone who belongs to more than one. */}
-        {selectedSalesman && (
-          <DivisionPicker
-            companyId={companyId}
-            userId={selectedSalesman}
-            value={divisionId}
-            onChange={setDivisionId}
-          />
-        )}
+        {/* Division — ONLY for someone who belongs to more than one, or locked
+            to Export for an export customer's by-customer target. Kept mounted
+            while no one is chosen (it renders nothing then), so the choice
+            survives the form clearing after a save (session 50a). */}
+        <DivisionPicker
+          companyId={companyId}
+          userId={selectedSalesman || null}
+          value={divisionId}
+          onChange={setDivisionId}
+          locked={exportLock.locked}
+        />
         {/* Target Type Selection */}
         {selectedSalesman && (
           <div className="space-y-3">
@@ -882,6 +912,7 @@ const SupervisorSalesTargetAssignment = ({
                 </span>
               </div>
             )}
+            <TargetExportNotice lock={exportLock} />
           </div>
         )}
 

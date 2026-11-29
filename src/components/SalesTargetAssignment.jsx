@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Input from "./ui/Input";
 import Select from "./ui/Select";
 import { salesTargetService, userService } from "./../services/supabaseService";
@@ -8,7 +8,8 @@ import Icon from "./AppIcon";
 import Button from "./ui/Button";
 import { capitalize } from "utils/helper";
 import { formatLocalDateYMD } from "utils/dateFormat";
-import DivisionPicker from "./DivisionPicker";
+import DivisionPicker, { useDivisionChoice } from "./DivisionPicker";
+import { useTargetExportLock } from "utils/targetExportDivision";
 
 const SalesTargetAssignment = ({
   onTargetCreated,
@@ -28,8 +29,14 @@ const SalesTargetAssignment = ({
   });
 
   const [subordinates, setSubordinates] = useState([]);
-  // Which division this target belongs to (see DivisionPicker).
-  const [divisionId, setDivisionId] = useState(null);
+  // Which division this target belongs to (see DivisionPicker). Only a change
+  // of person resets it (session 50a).
+  const {
+    divisionId, setDivisionId, prefill: prefillDivision,
+  } = useDivisionChoice(formData.assignedTo);
+  // The existing row last loaded into the form, so its stored division is put
+  // on screen once — not again over a choice made after it loaded.
+  const prefilledTargetRef = useRef(null);
 
   const [availableTarget, setAvailableTarget] = useState({
     allocated: 0,
@@ -41,6 +48,17 @@ const SalesTargetAssignment = ({
   const [error, setError] = useState("");
   const [existingTarget, setExistingTarget] = useState(null);
   const [isUpdateMode, setIsUpdateMode] = useState(false);
+  // This form sets a value, but its update mode can land on an existing
+  // by-customer row (the match ignores target_type). An export customer's row
+  // stays Export (session 50a).
+  const exportLock = useTargetExportLock({
+    companyId,
+    userId: formData.assignedTo,
+    targetType: isUpdateMode && existingTarget ? existingTarget.target_type : "total_value",
+    contactIds: [],
+    divisionId,
+    editingTargetId: isUpdateMode && existingTarget ? existingTarget.id : null,
+  });
 
   const currencies = [
     { value: "USD", label: "USD ($)" },
@@ -175,6 +193,11 @@ const SalesTargetAssignment = ({
           console.log("✅ Found existing target:", matchingTarget);
           setExistingTarget(matchingTarget);
           setIsUpdateMode(formData.periodStart && formData.periodEnd); // Only update mode if dates match
+          if (formData.periodStart && formData.periodEnd
+            && prefilledTargetRef.current !== matchingTarget.id) {
+            prefilledTargetRef.current = matchingTarget.id;
+            prefillDivision(formData.assignedTo, matchingTarget.division_id);
+          }
 
           // Prefill the form with existing values
           setFormData((prev) => ({
@@ -289,6 +312,10 @@ const SalesTargetAssignment = ({
       setError("Please select a start date");
       return false;
     }
+    if (exportLock.blockMessage) {
+      setError(exportLock.blockMessage);
+      return false;
+    }
 
     // Calculate effective available budget
     // When updating, add back the existing target amount to the available budget
@@ -332,6 +359,9 @@ const SalesTargetAssignment = ({
             periodStart: formData.periodStart,
             periodEnd: formData.periodEnd,
             notes: formData.notes,
+            // Omitted by updateTarget when null, so a single-division
+            // assignee's stored division is left alone.
+            divisionId: exportLock.locked?.id || divisionId,
           }
         );
 
@@ -565,15 +595,16 @@ const SalesTargetAssignment = ({
           />
         </div>
 
-        {/* Division — ONLY for someone who belongs to more than one. */}
-        {formData.assignedTo && (
-          <DivisionPicker
-            companyId={companyId}
-            userId={formData.assignedTo}
-            value={divisionId}
-            onChange={setDivisionId}
-          />
-        )}
+        {/* Division — ONLY for someone who belongs to more than one. Kept
+            mounted while no one is chosen (it renders nothing then), so the
+            choice survives the form clearing after a save (session 50a). */}
+        <DivisionPicker
+          companyId={companyId}
+          userId={formData.assignedTo || null}
+          value={divisionId}
+          onChange={setDivisionId}
+          locked={exportLock.locked}
+        />
         {/* Period Type and Start Date */}
         <div className="grid grid-cols-2 gap-4">
           <div>

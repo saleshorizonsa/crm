@@ -74,6 +74,8 @@ import {
   getReportAchieved,
   reportAchievedTotals,
 } from 'services/reportService';
+import { fetchExportFlags, fetchExportDivision } from 'utils/exportCustomers';
+import { classifyTargetCustomers, BY_CUSTOMERS } from 'utils/targetExportDivision';
 
 // THE NUMBERS CHECK — every figure the app shows for one scope, beside ONE
 // reference figure.
@@ -1077,6 +1079,122 @@ async function buildDivisionAttributionRows({ companyId, bundle }) {
   }
   return rows;
 }
+/**
+ * EXPORT CUSTOMERS' TARGETS ARE IN EXPORT (session 50a).
+ *
+ * A by-customer target whose customers are ALL export belongs to the Export
+ * division, the way the customers' plan items, deals and future orders do. The
+ * target forms lock it since session 50a; this lists the rows saved before
+ * that, or by any path that does not go through a form — e.g. Mohamed Kamal's
+ * December 2026 target for Al BADAH, saved on 3 Nov under PVC Compound.
+ *
+ * All periods, like the attribution rows above: a wrong row is wrong whenever
+ * it was for. Targets with export AND local customers are reported, not
+ * asserted — the forms refuse them now, and which division each half belongs
+ * to is for a person to decide.
+ */
+async function buildExportTargetRows({ companyId, bundle }) {
+  const label = 'By-customer targets whose customers are all export but the target is not in Export';
+  const nameOf = new Map((bundle.users || []).map((u) => [u.id, u.full_name || u.email || u.id]));
+
+  const { data: targets, error } = await supabase
+    .from('sales_targets')
+    .select('id, assigned_to, period_start, target_amount, division_id, status')
+    .eq('company_id', companyId)
+    .eq('target_type', BY_CUSTOMERS);
+  if (error) {
+    return [row({ label: `${label}: not readable`, value: 0, expected: null, kind: 'count', note: error.message })];
+  }
+  const list = targets || [];
+
+  const customersOf = new Map(list.map((t) => [t.id, []]));
+  const ids = list.map((t) => t.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    // eslint-disable-next-line no-await-in-loop
+    const { data: lines, error: lineError } = await supabase
+      .from('client_targets')
+      .select('sales_target_id, contact_id')
+      .in('sales_target_id', ids.slice(i, i + 200));
+    if (lineError) {
+      return [row({ label: `${label}: not readable`, value: 0, expected: null, kind: 'count', note: `client_targets: ${lineError.message}` })];
+    }
+    (lines || []).forEach((l) => customersOf.get(l.sales_target_id)?.push(l.contact_id));
+  }
+
+  const allContacts = [...new Set([...customersOf.values()].flat().filter(Boolean))];
+  const [{ ids: exportIds, available }, exportDivision] = await Promise.all([
+    fetchExportFlags(allContacts),
+    fetchExportDivision(companyId),
+  ]);
+  if (!available) {
+    return [row({
+      label: `${label}: not readable`, value: 0, expected: null, kind: 'count',
+      note: 'contacts.is_export could not be read; if migrations/export_customers.sql is not applied here, that is expected.',
+    })];
+  }
+  if (!exportDivision) {
+    return [row({
+      label, value: 0, expected: null, kind: 'count',
+      note: 'this company has no division named Export, so no customer is treated as export',
+    })];
+  }
+
+  const wrong = [];
+  let mixed = 0;
+  list.forEach((t) => {
+    const { kind } = classifyTargetCustomers(customersOf.get(t.id), exportIds);
+    if (kind === 'export' && t.division_id !== exportDivision.id) wrong.push(t);
+    if (kind === 'mixed') mixed += 1;
+  });
+
+  const divisionName = new Map();
+  const customerName = new Map();
+  if (wrong.length) {
+    const wantContacts = [...new Set(wrong.flatMap((t) => customersOf.get(t.id)))];
+    const [{ data: divs }, { data: contacts }] = await Promise.all([
+      supabase.from('sales_divisions').select('id, name').eq('company_id', companyId),
+      supabase.from('contacts').select('id, company_name, first_name, last_name').in('id', wantContacts.slice(0, 200)),
+    ]);
+    (divs || []).forEach((d) => divisionName.set(d.id, d.name));
+    (contacts || []).forEach((c) => customerName.set(
+      c.id, c.company_name || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.id,
+    ));
+  }
+  wrong.sort((a, b) => String(a.period_start).localeCompare(String(b.period_start))
+    || String(nameOf.get(a.assigned_to)).localeCompare(String(nameOf.get(b.assigned_to))));
+
+  const out = [row({
+    label,
+    value: wrong.length,
+    expected: 0,
+    kind: 'count',
+    note: wrong.length
+      ? 'listed below; each counts in the wrong division. Re-file them under Export (or ask for a repair script).'
+      : `${list.length} by-customer target${list.length === 1 ? '' : 's'} checked`,
+  })];
+  wrong.forEach((t) => {
+    const who = nameOf.get(t.assigned_to) || t.assigned_to;
+    const month = String(t.period_start || '').slice(0, 7);
+    const filed = t.division_id ? (divisionName.get(t.division_id) || t.division_id) : 'no division';
+    const customers = (customersOf.get(t.id) || []).map((id) => customerName.get(id) || id).join(', ');
+    out.push(row({
+      label: `  ${who}, ${month}, in ${filed}`,
+      value: t.target_amount,
+      expected: null,
+      kind: 'money',
+      note: `target ${t.id}${t.status && t.status !== 'active' ? ` (${t.status})` : ''}: ${customers}`,
+    }));
+  });
+  out.push(row({
+    label: 'By-customer targets mixing export and local customers',
+    value: mixed,
+    expected: null,
+    kind: 'count',
+    note: 'reported, not asserted: the forms refuse these now; which division each half belongs to is for a person to decide',
+  }));
+  return out;
+}
+
 /**
  * THE COVERAGE RAIL'S DRILL-DOWN ADDS UP.
  *
@@ -2514,6 +2632,16 @@ export async function runNumbersCheck({ companyId, start, end, scope, viewer = n
       screen: 'Division attribution',
       fn: 'division_on_update.sql',
       rows: attribRows,
+    });
+  }
+
+  // ── Export customers' targets are in Export (session 50a) ───────────────
+  const exportTargetRows = await buildExportTargetRows({ companyId, bundle });
+  if (exportTargetRows.length) {
+    groups.push({
+      screen: "Export customers' targets",
+      fn: 'classifyTargetCustomers',
+      rows: exportTargetRows,
     });
   }
 
