@@ -32,7 +32,9 @@ import InvoiceModal, { validateInvoiceForm } from "./components/InvoiceModal";
 import BalancePromptModal from "./components/BalancePromptModal";
 import {
   balanceOf, recordBalance, findInvoiceDuplicates, duplicateInvoiceMessage,
+  BALANCE_CHOICE, balanceCustomerName,
 } from "../../utils/invoiceBalance";
+import { useDuplicateGuard } from "../../components/planDuplicates/DuplicateGuard";
 import { formatLocalDateYMD } from "utils/dateFormat";
 import { resolveDateRange } from "../../components/ui/DateRangePicker";
 import { getDealOrigin } from "../../utils/dealGroupUtils";
@@ -272,13 +274,27 @@ const SalesPipeline = () => {
   };
   const [users, setUsers] = useState([]);
 
+  // Session 52a: a balance plan item for a customer the owner already has
+  // open or converted in that month is asked about first.
+  const balanceDuplicateGuard = useDuplicateGuard();
   const confirmBalance = async ({ choice, month }) => {
     if (!balancePrompt) return;
     setBalanceSaving(true);
     setBalanceError("");
     try {
+      let duplicateReason = null;
+      if (choice === BALANCE_CHOICE.plan) {
+        const d = balancePrompt.deal;
+        const g = await balanceDuplicateGuard.askPlanItem({
+          companyId: d.company_id || company?.id, ownerId: d.owner_id, contactId: d.contact_id || null,
+          customerName: balanceCustomerName(d), month: month?.first,
+        });
+        if (g.action === "cancel") return;
+        duplicateReason = g.reason || null;
+      }
       const res = await recordBalance({
         choice, month, deal: balancePrompt.deal, invoiceDate: balancePrompt.invoiceDate, userId: user?.id,
+        duplicateReason,
       });
       // A new lead belongs on the board straight away.
       if (res.written === "lead" && res.row) setDeals((prev) => [res.row, ...prev]);
@@ -1307,6 +1323,7 @@ const SalesPipeline = () => {
           onCancel={() => { if (!balanceSaving) setBalancePrompt(null); }}
         />
       )}
+      {balanceDuplicateGuard.dialog}
 
       {/* Deal Modal */}
       <DealModal

@@ -34,6 +34,8 @@ export const EXCEPTION_ACTIONS = {
   won_not_invoiced: { text: () => 'Mark as invoiced', to: 'deal', button: 'Open the deal' },
   large_deal: { text: () => 'Review the deal with its owner', to: 'deal', button: 'Open the deal' },
   plan_bounced_twice: { text: () => 'Re-plan the item or drop it', to: 'planning', button: 'Open Planning' },
+  // Session 52a.
+  duplicate_plan_item: { text: () => 'Keep one copy: delete the others, or record why both stay', to: 'planning', button: 'Open Planning' },
   planned_deal_lost: { text: () => 'Review why the deal was lost', to: 'deal', button: 'Open the deal' },
   duplicate_invoice: { text: () => 'Correct the invoice number', to: 'deal', button: 'Open the deal' },
   deal_no_division: { text: () => 'Set the deal\'s division', to: 'deal', button: 'Open the deal' },

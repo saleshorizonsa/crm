@@ -14,6 +14,7 @@
 import { supabase } from 'lib/supabase';
 import { dealService } from 'services/supabaseService';
 import { parseInvoiceNumbers } from 'utils/invoiceNumber';
+import { withDuplicateReason } from 'utils/planDuplicates';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const pad = (n) => String(n).padStart(2, '0');
@@ -73,11 +74,16 @@ function customerNameOf(deal) {
     || 'Unnamed customer').trim();
 }
 
+/** The customer name a balance plan item is filed under (for the duplicate question). */
+export function balanceCustomerName(deal) {
+  return customerNameOf(deal);
+}
+
 /**
  * Write what was chosen. (c) writes nothing.
  * @returns {{ written: 'plan'|'lead'|null, row: object|null }}
  */
-export async function recordBalance({ choice, month, deal, invoiceDate, userId }) {
+export async function recordBalance({ choice, month, deal, invoiceDate, userId, duplicateReason = null }) {
   const balance = balanceOf(deal);
   if (!balance || choice === BALANCE_CHOICE.drop) return { written: null, row: null };
   const note = balanceNote(deal, invoiceDate);
@@ -93,7 +99,9 @@ export async function recordBalance({ choice, month, deal, invoiceDate, userId }
       planned_amount: balance,
       expected_month: month.first,
       status: 'open',
-      notes: note,
+      // Session 52a: "Add anyway" over an item already planned this month
+      // records why, under the balance note.
+      notes: duplicateReason ? withDuplicateReason(note, duplicateReason) : note,
       division_id: deal.division_id || null,
     }).select().single();
     if (error) throw error;

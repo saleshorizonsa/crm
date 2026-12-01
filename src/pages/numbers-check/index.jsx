@@ -10,6 +10,7 @@ import {
 } from "utils/numbersCheck";
 import { subtreeIdsOf } from "utils/teamHierarchy";
 import { CONTRIBUTOR_ROLES } from "utils/planningCalculations";
+import { exportToExcel } from "utils/exportUtils";
 
 // THE NUMBERS CHECK — a read-only audit page for admins and directors.
 //
@@ -435,6 +436,19 @@ export default function NumbersCheck() {
                           <div className="text-slate-800">{r.label}</div>
                           {r.note ? (
                             <div className="mt-0.5 max-w-3xl text-xs text-slate-500">{r.note}</div>
+                          ) : null}
+                          {r.exportRows?.length ? (
+                            <button
+                              type="button"
+                              data-testid="nc-row-export"
+                              onClick={() => exportToExcel(
+                                [{ name: r.exportName || "Rows", data: r.exportRows }],
+                                `${(r.exportName || "rows").toLowerCase().split(" ").join("-")}-${meta.start}-${meta.end}`,
+                              )}
+                              className="mt-1 rounded border border-slate-300 px-2 py-0.5 text-[11px] text-slate-700 hover:bg-slate-50"
+                            >
+                              Export {r.exportRows.length} rows to Excel
+                            </button>
                           ) : null}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 text-right align-top font-medium tabular-nums text-slate-900">

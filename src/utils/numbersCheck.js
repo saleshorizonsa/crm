@@ -78,6 +78,10 @@ import { fetchExportFlags, fetchExportDivision } from 'utils/exportCustomers';
 import { classifyTargetCustomers, BY_CUSTOMERS } from 'utils/targetExportDivision';
 import { probeCustomerDivision } from 'utils/customerDivision';
 import { fetchAllRows } from 'utils/fetchAllRows';
+import {
+  PLANNED_STATUSES as DUP_PLANNED_STATUSES, groupDuplicates, duplicateExportRows,
+  fetchContactNames as fetchDuplicateContactNames,
+} from 'utils/planDuplicates';
 
 // THE NUMBERS CHECK — every figure the app shows for one scope, beside ONE
 // reference figure.
@@ -1108,6 +1112,82 @@ async function buildDivisionAttributionRows({ companyId, bundle }) {
  * Each must be 0. All periods, like the attribution rows. Nothing at all until
  * customer_division_enabled() exists (one info row says so).
  */
+/**
+ * DUPLICATE PLAN ITEMS AND PENDING FUTURE ORDERS (session 52a).
+ *
+ * The rule is utils/planDuplicates.js, the same one the create paths ask
+ * with and the Sales Monitor's "Duplicate plan item" exception lists:
+ *   plan items     same salesman, same customer, same month, open or converted;
+ *                  the check's period (expected_month in start..end)
+ *   future orders  same salesman, same customer, same month, pending; every
+ *                  month (pending is a status, not windowed)
+ * Each must be 0. The row carries `exportRows` — every copy, one line each —
+ * which the page offers as an .xlsx. Nothing is changed or deleted.
+ */
+async function buildDuplicateRows({ companyId, start, end, ownerIds, users }) {
+  const inScope = Array.isArray(ownerIds) && ownerIds.length ? new Set(ownerIds) : null;
+  const nameById = new Map((users || []).map((u) => [u.id, u.full_name || u.email || u.id]));
+  const nameOf = (id) => nameById.get(id) || '?';
+  const [items, orders] = await Promise.all([
+    fetchAllRows(() => supabase.from('opportunities')
+      .select('id, owner_id, contact_id, customer_name, planned_amount, status, expected_month, notes, created_at', { count: 'exact' })
+      .eq('company_id', companyId)
+      .in('status', DUP_PLANNED_STATUSES)
+      .gte('expected_month', start)
+      .lte('expected_month', end)),
+    fetchAllRows(() => supabase.from('future_orders')
+      .select('id, owner_id, contact_id, customer_name, planned_amount, status, expected_month, reason, created_at', { count: 'exact' })
+      .eq('company_id', companyId)
+      .eq('status', 'pending')),
+  ]);
+  const out = [];
+  const keep = (r) => !inScope || inScope.has(r.owner_id);
+  const itemRows = (items.data || []).filter(keep);
+  const orderRows = (orders.data || []).filter(keep);
+  const { names: contactName } = await fetchDuplicateContactNames([...itemRows, ...orderRows].map((r) => r.contact_id));
+
+  const summarise = (groups) => {
+    if (!groups.length) return null;
+    const per = new Map();
+    groups.forEach((g) => {
+      const p = per.get(g.ownerId) || { groups: 0, copies: 0, extra: 0 };
+      p.groups += 1; p.copies += g.count - 1; p.extra += g.extra;
+      per.set(g.ownerId, p);
+    });
+    return [...per.entries()].sort((a, b) => b[1].extra - a[1].extra)
+      .map(([id, p]) => `${nameOf(id)}: ${p.copies} extra cop${p.copies === 1 ? 'y' : 'ies'} in ${p.groups} group${p.groups === 1 ? '' : 's'}, ${Math.round(p.extra).toLocaleString('en-US')} above one copy`)
+      .join('; ');
+  };
+  const detail = (groups) => groups.slice(0, 5)
+    .map((g) => `${g.customer} ${String(g.month).slice(0, 7)} (${nameOf(g.ownerId)}) ×${g.count}: ${g.rows.map((r) => Math.round(Number(r.planned_amount) || 0).toLocaleString('en-US')).join(' + ')}`)
+    .join('; ') + (groups.length > 5 ? ` … and ${groups.length - 5} more` : '');
+
+  const specs = [
+    { label: 'Duplicate plan items (same salesman, customer, month)', read: items, rows: itemRows, kind: 'plan item', empty: `${itemRows.length} open/converted plan items in ${start} .. ${end} checked` },
+    { label: 'Duplicate pending future orders (same salesman, customer, month)', read: orders, rows: orderRows, kind: 'future order', empty: `${orderRows.length} pending future orders checked (every month)` },
+  ];
+  specs.forEach((s) => {
+    if (s.read.error) {
+      out.push(row({ label: `${s.label}: not readable`, value: 0, expected: null, kind: 'count', note: s.read.error.message }));
+      return;
+    }
+    const groups = groupDuplicates(s.rows, { contactName });
+    const extra = groups.reduce((t, g) => t + g.count - 1, 0);
+    out.push({
+      ...row({
+        label: s.label,
+        value: extra,
+        expected: 0,
+        kind: 'count',
+        note: groups.length ? `${summarise(groups)}. ${detail(groups)}` : s.empty,
+      }),
+      exportRows: duplicateExportRows(groups, { nameOf, kind: s.kind }),
+      exportName: s.kind === 'plan item' ? 'Duplicate plan items' : 'Duplicate future orders',
+    });
+  });
+  return out;
+}
+
 async function buildCustomerDivisionRows({ companyId, bundle }) {
   const label = "Records not in their customer's division";
   const on = await probeCustomerDivision();
@@ -2764,6 +2844,10 @@ export async function runNumbersCheck({ companyId, start, end, scope, viewer = n
   if (customerDivisionRows.length) {
     groups.push({ screen: "Customer's division", fn: 'customer_division_for', rows: customerDivisionRows });
   }
+
+  // ── Duplicate plan items and future orders (session 52a) ────────────────
+  const duplicateRows = await buildDuplicateRows({ companyId, start, end, ownerIds, users });
+  groups.push({ screen: 'Duplicates', fn: 'planDuplicates.groupDuplicates', rows: duplicateRows });
 
   // ── The coverage rail's drill-down (2026-10-07) ──────────────────────────
   const railRows = await buildRailDrillRows({

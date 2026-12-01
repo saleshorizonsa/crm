@@ -15,6 +15,8 @@ import { addRecordOwners, withRecordOwners } from 'utils/recordOwners';
 // so the "first of this month" came out as the last day of the PREVIOUS one.
 import { monthKeyOf, monthBoundsOf } from 'utils/planMonths';
 import { fetchPlannedByOthers, isPlanBlocked } from 'utils/plannedMarker';
+import { useDuplicateGuard } from 'components/planDuplicates/DuplicateGuard';
+import { withDuplicateReason } from 'utils/planDuplicates';
 
 function StatusBadge({ type }) {
   const map = {
@@ -112,6 +114,8 @@ export default function CustomerMaster({
   // owner-aware function is applied, which keeps today's rule.
   const [plannedByOthers, setPlannedByOthers] = useState(null);
   const [savingId, setSavingId] = useState(null);        // row currently saving
+  // Session 52a: the owner already has this customer open/converted this month → ask.
+  const duplicateGuard = useDuplicateGuard();
   const inlineInputRef = useRef(null);
 
   // The role-scoped list the selector may offer: director/admin/head see every
@@ -582,21 +586,30 @@ export default function CustomerMaster({
       // screen then missed it: the plan total, the submit gate, Planned Gap and
       // the KPI strip's Planned all window on the month's own first-to-last day.
       const expectedMonth = monthKeyOf(new Date());
+      const customerName =
+        customer.company_name ||
+        `${customer.first_name || ''} ${customer.last_name || ''}`.trim() ||
+        'Unnamed customer';
+      const ownerId = customer.owner_id || user?.id;
+      // Session 52a: the same owner may still add a second item (a deal's
+      // balance, for instance) — but is asked first, and says why.
+      const g = await duplicateGuard.askPlanItem({
+        companyId: adminCompany?.id, ownerId, contactId: customer.id, customerName, month: expectedMonth,
+      });
+      if (g.action === 'cancel') return;
       const { error } = await supabase.from('opportunities').insert({
         company_id:     adminCompany?.id,
         // Opportunity belongs to the customer's assigned salesman (falls back to
         // the acting user for unassigned customers).
-        owner_id:       customer.owner_id || user?.id,
+        owner_id:       ownerId,
         created_by:     user?.id,
         contact_id:     customer.id,
-        customer_name:
-          customer.company_name ||
-          `${customer.first_name || ''} ${customer.last_name || ''}`.trim() ||
-          'Unnamed customer',
+        customer_name:  customerName,
         customer_type:  'existing',
         planned_amount: amount,
         expected_month: expectedMonth,
         status:         'open',
+        ...(g.reason ? { notes: withDuplicateReason(null, g.reason) } : {}),
       });
       if (error) throw error;
 
@@ -1172,6 +1185,7 @@ export default function CustomerMaster({
           </div>
         </>
       )}
+      {duplicateGuard.dialog}
     </div>
   );
 }

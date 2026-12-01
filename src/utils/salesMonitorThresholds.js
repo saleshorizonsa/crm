@@ -82,6 +82,8 @@ export const RULE_SEVERITY = {
   won_not_invoiced: SEVERITY.high,
   large_deal: SEVERITY.low,
   plan_bounced_twice: SEVERITY.medium,
+  // Session 52a: same salesman, customer and month, open or converted, twice or more.
+  duplicate_plan_item: SEVERITY.high,
   planned_deal_lost: SEVERITY.high,
   duplicate_invoice: SEVERITY.medium,
   deal_no_division: SEVERITY.low,
@@ -105,6 +107,7 @@ export const RULE_GROUP = {
   won_not_invoiced: 'Deals',
   large_deal: 'Deals',
   plan_bounced_twice: 'Deals',
+  duplicate_plan_item: 'Plan',
   planned_deal_lost: 'Deals',
   duplicate_invoice: 'Data',
   deal_no_division: 'Data',

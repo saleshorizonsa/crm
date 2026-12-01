@@ -35,6 +35,8 @@ import {
 } from "../../../services/supabaseService";
 import { useLanguage } from "../../../i18n";
 import { stageLabel } from "utils/stageLabels";
+import { useDuplicateGuard } from "components/planDuplicates/DuplicateGuard";
+import { DUPLICATE_ORDER_REASON_PREFIX } from "utils/planDuplicates";
 import { useMaterialGroups } from '../../../hooks/useMaterialGroups';
 
 const CHANGE_REASONS = [
@@ -574,6 +576,11 @@ const DealModal = ({
   const [moveError, setMoveError]           = useState('');
   const [movingFuture, setMovingFuture]     = useState(false);
   const [showReplacement, setShowReplacement] = useState(false); // replacement gate before removal
+  // Session 52a: a pending future order for this customer + month already
+  // exists → asked BEFORE the replacement; "Add anyway" keeps its reason here
+  // until completeMoveToFuture writes the order.
+  const futureDuplicateGuard = useDuplicateGuard();
+  const futureDuplicateReason = useRef(null);
   const nextMonthStr = (() => {
     const d = new Date();
     d.setDate(1);
@@ -1686,7 +1693,7 @@ const DealModal = ({
   // chosen month, then remove the deal from the Funnel (cascade if it has refs).
   // Validate the target month, then require a replacement opportunity before the
   // deal actually leaves the Funnel (the replacement modal calls completeMoveToFuture).
-  const handleMoveToFuture = () => {
+  const handleMoveToFuture = async () => {
     if (!deal?.id) return;
     setMoveError('');
     if (!moveMonth) { setMoveError('Please choose a target month.'); return; }
@@ -1697,6 +1704,15 @@ const DealModal = ({
       setMoveError('Choose a future month (next month or later).');
       return;
     }
+    futureDuplicateReason.current = null;
+    const c = contacts.find((x) => x.id === deal.contact_id);
+    const g = await futureDuplicateGuard.askPendingOrder({
+      companyId: company?.id, ownerId: deal.owner_id || user?.id, contactId: deal.contact_id || null,
+      customerName: (c && (c.company_name || `${c.first_name || ''} ${c.last_name || ''}`.trim())) || '',
+      month: `${moveMonth}-01`,
+    });
+    if (g.action === 'cancel') return;
+    futureDuplicateReason.current = g.reason || null;
     setShowMoveFuture(false);
     setShowReplacement(true);
   };
@@ -1721,6 +1737,8 @@ const DealModal = ({
         expected_month: `${moveMonth}-01`,
         status:         'pending',
         source_deal_id: deal.id,
+        ...(futureDuplicateReason.current
+          ? { reason: `${DUPLICATE_ORDER_REASON_PREFIX}${futureDuplicateReason.current}` } : {}),
       });
       if (insErr) throw insErr;
 
@@ -3179,6 +3197,7 @@ const DealModal = ({
         <ReplacementModal
           removedDeal={deal}
           removalType="future_orders"
+          movingToMonth={moveMonth}
           onClose={() => setShowReplacement(false)}
           onSaved={completeMoveToFuture}
         />
@@ -3303,6 +3322,7 @@ const DealModal = ({
           </div>
         </>
       )}
+      {futureDuplicateGuard.dialog}
     </div>
   );
 };

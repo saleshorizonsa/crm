@@ -3,6 +3,8 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import ContactSearchInput from '../ui/ContactSearchInput';
 import { X, RefreshCw, AlertTriangle, ArrowRight } from 'lucide-react';
+import { useDuplicateGuard } from '../planDuplicates/DuplicateGuard';
+import { sameCustomer, replacementSameCustomerMessage, withDuplicateReason } from '../../utils/planDuplicates';
 
 const fmtSAR = (n) => new Intl.NumberFormat('en-SA', { maximumFractionDigits: 0 }).format(Number(n) || 0);
 
@@ -11,11 +13,19 @@ const fmtSAR = (n) => new Intl.NumberFormat('en-SA', { maximumFractionDigits: 0 
 // replacement keeps the coverage math accurate. `onSaved(opp)` runs the actual
 // removal; `onClose` cancels it entirely (the deal stays in the Funnel). The
 // opportunity is tagged is_replacement + replaces_deal_id for traceability.
-export default function ReplacementModal({ removedDeal, removalType, onClose, onSaved }) {
+//
+// SESSION 52a. Moving a deal to Future Orders: the replacement must be ANOTHER
+// customer. The same customer made one click create a plan item this month
+// AND a future order next month for the same business (Alseyed, Dec 2026).
+// `movingToMonth` (yyyy-MM or yyyy-MM-dd) names the month in the refusal.
+// Either removal: a replacement for a customer the owner already has open or
+// converted this month is asked about (Cancel / Add anyway + reason).
+export default function ReplacementModal({ removedDeal, removalType, movingToMonth = null, onClose, onSaved }) {
   const { user, company } = useAuth();
   const [form, setForm] = useState({ contact_id: null, customer_name: '', planned_amount: '' });
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const duplicateGuard = useDuplicateGuard();
   // ContactSearchInput filters a list the parent supplies — it does not query.
   // This modal never passed one, so the dropdown was empty for EVERY customer,
   // not just those with a Lost deal or a Future Order.
@@ -53,10 +63,22 @@ export default function ReplacementModal({ removedDeal, removalType, onClose, on
     return () => { cancelled = true; };
   }, [company?.id]);
 
+  // The removed deal's customer, as a plan-item-shaped row for sameCustomer.
+  const removedCustomer = (() => {
+    const c = (removedDeal?.contact_id && contacts.find((x) => x.id === removedDeal.contact_id))
+      || removedDeal?.contact || removedDeal?.contacts || null;
+    const name = c?.company_name || [c?.first_name, c?.last_name].filter(Boolean).join(' ') || removedDeal?.contact_name || '';
+    return { contact_id: removedDeal?.contact_id || null, customer_name: name };
+  })();
+
   const validate = () => {
     const e = {};
     if (!form.customer_name.trim()) e.customer_name = 'Select a customer';
     if (!form.planned_amount || parseFloat(form.planned_amount) <= 0) e.planned_amount = 'Enter a planned amount';
+    if (!e.customer_name && removalType === 'future_orders'
+      && sameCustomer({ contact_id: form.contact_id, customer_name: form.customer_name }, removedCustomer)) {
+      e.customer_name = replacementSameCustomerMessage(movingToMonth);
+    }
     return e;
   };
 
@@ -67,6 +89,11 @@ export default function ReplacementModal({ removedDeal, removalType, onClose, on
     try {
       const now = new Date();
       const expectedMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+      const g = await duplicateGuard.askPlanItem({
+        companyId: company?.id, ownerId: removedDeal.owner_id || user?.id, contactId: form.contact_id || null,
+        customerName: form.customer_name.trim(), month: expectedMonth,
+      });
+      if (g.action === 'cancel') return;
       const { data: opp, error } = await supabase
         .from('opportunities')
         .insert({
@@ -81,6 +108,7 @@ export default function ReplacementModal({ removedDeal, removalType, onClose, on
           status: 'open',
           is_replacement: true,
           replaces_deal_id: removedDeal.id,
+          ...(g.reason ? { notes: withDuplicateReason(null, g.reason) } : {}),
           created_at: now.toISOString(),
           updated_at: now.toISOString(),
         })
@@ -90,6 +118,7 @@ export default function ReplacementModal({ removedDeal, removalType, onClose, on
       onSaved?.(opp);
     } catch (err) {
       console.error('Replacement:', err);
+      setErrors((x) => ({ ...x, save: err?.message || 'Could not add the replacement' }));
     } finally {
       setSaving(false);
     }
@@ -148,7 +177,7 @@ export default function ReplacementModal({ removedDeal, removalType, onClose, on
                 }}
                 required
               />
-              {errors.customer_name && <p className="text-xs text-red-500 mt-1">{errors.customer_name}</p>}
+              {errors.customer_name && <p className="text-xs text-red-500 mt-1" data-testid="replacement-customer-error">{errors.customer_name}</p>}
             </div>
 
             <div>
@@ -172,6 +201,7 @@ export default function ReplacementModal({ removedDeal, removalType, onClose, on
             </div>
           </div>
 
+          {errors.save && <p className="px-6 pb-2 text-xs text-red-600" data-testid="replacement-save-error">{errors.save}</p>}
           {/* Footer */}
           <div className="px-6 py-4 border-t border-gray-100 flex gap-3 justify-end flex-shrink-0">
             <button onClick={onClose} className="px-4 py-2 text-sm border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50">
@@ -189,6 +219,7 @@ export default function ReplacementModal({ removedDeal, removalType, onClose, on
           </div>
         </div>
       </div>
+      {duplicateGuard.dialog}
     </>
   );
 }

@@ -28,6 +28,8 @@ import {
 } from 'utils/planningCalculations';
 import { matchesGroup, fetchSubmissionPlanned, openPlanTotal } from 'utils/planningPageSummary';
 import { dealService } from 'services/supabaseService';
+import { useDuplicateGuard } from 'components/planDuplicates/DuplicateGuard';
+import { withDuplicateReason } from 'utils/planDuplicates';
 
 const DIRECTOR_ROLES = ['director', 'head', 'admin'];
 const TEAM_ROLES     = ['manager', 'supervisor'];
@@ -205,6 +207,9 @@ export default function OpportunitiesModule({
   const [flagFilter, setFlagFilter] = useState(null);
   const [editingOpp, setEditingOpp] = useState(null);
   const [form, setForm]             = useState(() => emptyForm(currentMonth));
+  // Session 52a: a new item for a customer this owner already has open or
+  // converted in that month is asked about (Cancel / Add anyway + reason).
+  const duplicateGuard = useDuplicateGuard();
   // Export customers (session 22): the form's division is locked to Export for
   // one, and the list tags them. Read on its own, so it degrades while the
   // migration is not applied.
@@ -677,6 +682,19 @@ export default function OpportunitiesModule({
       // Session 43: the item's own division plan governs it.
       divisionId: editingOpp.division_id || null,
     })) return;
+    // Session 52a: ADD only. Same owner (the inserting user), same customer,
+    // same month, open or converted → ask. An edit is not asked.
+    let duplicateReason = null;
+    if (!editingOpp) {
+      setSaving(true);
+      const g = await duplicateGuard.askPlanItem({
+        companyId: company?.id, ownerId: user?.id, contactId: form.contact_id || null,
+        customerName: form.customer_name.trim(), month: form.expected_month || currentMonth,
+      });
+      setSaving(false);
+      if (g.action === 'cancel') return;
+      duplicateReason = g.reason || null;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -686,7 +704,7 @@ export default function OpportunitiesModule({
         planned_amount: parseFloat(form.planned_amount) || 0,
         material_group: form.material_group || null,
         expected_month: form.expected_month || null,
-        notes:          form.notes || null,
+        notes:          duplicateReason ? withDuplicateReason(form.notes, duplicateReason) : (form.notes || null),
         company_id:     company?.id,
         // Omitted, not null, when the picker did not appear — so the BEFORE
         // INSERT trigger fills it from the owner's primary division. See
@@ -1597,6 +1615,7 @@ export default function OpportunitiesModule({
           </div>
         </>
       )}
+      {duplicateGuard.dialog}
     </div>
   );
 }
