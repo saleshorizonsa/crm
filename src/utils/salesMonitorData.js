@@ -202,7 +202,8 @@ export async function loadSalesMonitor({ companyId, viewerId, role, monthKey, no
     // ── the Monitor's own ──
     // EVERY plan item of the month, whatever became of it.
     all(() => supabase.from('opportunities')
-      .select('id, owner_id, contact_id, customer_name, planned_amount, status, expected_month, deal_id, division_id, bounce_count, last_bounced_at, converted_at, created_at, updated_at', { count: 'exact' })
+      // notes, replaces_deal_id, is_replacement (session 52a): the reason an item was added although already planned, and the source deal of an invoice-balance item (utils/planDuplicates.businessKeys).
+      .select('id, owner_id, contact_id, customer_name, planned_amount, status, expected_month, deal_id, division_id, bounce_count, last_bounced_at, converted_at, created_at, updated_at, notes, replaces_deal_id, is_replacement', { count: 'exact' })
       .eq('company_id', companyId)
       .in('owner_id', scopeIds)
       .gte('expected_month', monthStart)

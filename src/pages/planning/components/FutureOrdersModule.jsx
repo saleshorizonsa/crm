@@ -8,6 +8,11 @@ import SalesmanSelector from 'components/ui/SalesmanSelector';
 import { fetchTeamHierarchy } from 'utils/teamHierarchy';
 import { addRecordOwners, withRecordOwners } from 'utils/recordOwners';
 import { riyadhMonthKeyOf, monthNameOf } from 'utils/planMonths';
+import { useDuplicateGuard } from 'components/planDuplicates/DuplicateGuard';
+import { findPlannedItems, withDuplicateReason } from 'utils/planDuplicates';
+
+// Session 52a: the default when the customer is already in this month's plan.
+export const KEEP_EXISTING_LABEL = 'Keep the existing item (close this order)';
 
 const DIRECTOR_ROLES = ['director', 'head', 'admin'];
 const TEAM_ROLES     = ['manager', 'supervisor'];
@@ -56,6 +61,10 @@ export default function FutureOrdersModule({
   const [movingId, setMovingId]       = useState(null);
   // "Moved to October plan" after a manual move, so the user knows where it went.
   const [movedNotice, setMovedNotice] = useState(null);
+  // Session 52a: the duplicate question on a manual move, and the orders the
+  // auto-move left pending because the customer is already planned this month.
+  const duplicateGuard = useDuplicateGuard();
+  const [autoSkipped, setAutoSkipped] = useState([]);
   // One auto-move pass at a time. A ref, not state, because it must take effect
   // on the very next call rather than after a re-render.
   const autoMoveRunning = useRef(false);
@@ -142,7 +151,10 @@ export default function FutureOrdersModule({
   // has one; only an order with none is left for the BEFORE INSERT trigger to
   // fill from the owner's primary division. Leaving it out sent SAFA PIPES, a
   // PVC Compound order, into Export.
-  const createOppFromOrder = useCallback(async (order) => {
+  //
+  // Session 52a: `duplicateReason` — the person chose "Add anyway" over an
+  // item already in the plan; it is recorded in the new item's notes.
+  const createOppFromOrder = useCallback(async (order, duplicateReason = null) => {
     const now = new Date().toISOString();
     const planMonth = currentMonthStart();
 
@@ -169,6 +181,7 @@ export default function FutureOrdersModule({
         expected_month: planMonth,
         status:         'open',
         ...(order.division_id ? { division_id: order.division_id } : {}),
+        ...(duplicateReason ? { notes: withDuplicateReason(null, duplicateReason) } : {}),
       })
       .select()
       .single();
@@ -191,15 +204,50 @@ export default function FutureOrdersModule({
     return opp;
   }, [company?.id, user?.id]);
 
+  // CLOSE an order whose customer is already in this month's plan, keeping
+  // the existing item (session 52a). Nothing is created: the order is marked
+  // moved and linked to the item that already holds the business, so it reads
+  // as "back in plan" (planInsights) and never moves again. Claimed with
+  // .eq('status', 'pending') like a move, so two tabs cannot both act on it.
+  const closeOrderKeepingItem = useCallback(async (order, item) => {
+    const now = new Date().toISOString();
+    const { data, error } = await supabase
+      .from('future_orders')
+      .update({ status: 'moved', moved_at: now, opportunity_id: item.id, updated_at: now })
+      .eq('id', order.id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    return !!data;
+  }, []);
+
   // Manual move (button on a pending row).
   async function moveToCurrentPlan(order) {
     if (movingId) return;              // no double-click
     setMovingId(order.id);
     setMovedNotice(null);
     try {
+      // Session 52a: the customer already has an open/converted item in THIS
+      // month's plan for this owner → say so; keeping it is the default.
+      const planMonth = currentMonthStart();
+      const g = await duplicateGuard.askPlanItem({
+        companyId: company?.id, ownerId: order.owner_id || user?.id, contactId: order.contact_id || null,
+        customerName: order.customer_name, month: planMonth, keepLabel: KEEP_EXISTING_LABEL,
+        title: `${order.customer_name} is already in the ${monthNameOf(planMonth)} plan`,
+      });
+      if (g.action === 'cancel') return;
+      if (g.action === 'keep') {
+        await closeOrderKeepingItem(order, g.items[0]);
+        setMovedNotice({ customer: order.customer_name, month: monthNameOf(planMonth), kept: true });
+        setAutoSkipped((prev) => prev.filter((o) => o.id !== order.id));
+        fetchOrders();
+        onOrderChange?.();
+        return;
+      }
       // null = the auto-move (or another tab) already moved it. Refresh so the
       // row stops offering a button for work that is already done.
-      const opp = await createOppFromOrder(order);
+      const opp = await createOppFromOrder(order, g.reason || null);
       if (!opp) { fetchOrders(); return; }
       setMovedNotice({ customer: order.customer_name, month: monthNameOf(opp.expected_month || currentMonthStart()) });
       emitNextStep({ kind: 'planItemAdded', month: opp.expected_month || currentMonthStart() });
@@ -258,8 +306,17 @@ export default function FutureOrdersModule({
 
       if (!toMove?.length) return;
       let movedAny = false;
+      const skipped = [];
       for (const order of toMove) {
         try {
+          // Session 52a: never add a second item for a customer already in
+          // this month's plan without asking. The order stays pending; its
+          // row's Move button asks (keeping the existing item is the default).
+          const { items } = await findPlannedItems({
+            companyId: company.id, ownerId: order.owner_id || user.id, contactId: order.contact_id || null,
+            customerName: order.customer_name, month: currentMonthStart(),
+          });
+          if (items.length) { skipped.push(order); continue; }
           // null = somebody else had already claimed it; nothing was created,
           // so there is nothing to announce either.
           const opp = await createOppFromOrder(order);
@@ -268,6 +325,7 @@ export default function FutureOrdersModule({
           console.error('autoMove:', err);
         }
       }
+      setAutoSkipped(skipped);
       if (movedAny) {
         fetchOrders();
         onOrderChange?.();
@@ -300,7 +358,9 @@ export default function FutureOrdersModule({
             data-testid="future-order-moved-notice"
             className="mb-4 flex items-center justify-between gap-3 flex-wrap rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800 dark:border-green-900 dark:bg-green-950 dark:text-green-200"
           >
-            <span>Moved &ldquo;{movedNotice.customer}&rdquo; to {movedNotice.month} plan.</span>
+            <span>{movedNotice.kept
+              ? <>Closed the order: &ldquo;{movedNotice.customer}&rdquo; stays in the {movedNotice.month} plan as it was.</>
+              : <>Moved &ldquo;{movedNotice.customer}&rdquo; to {movedNotice.month} plan.</>}</span>
             <span className="flex items-center gap-2">
               {onGoToOpportunities && (
                 <button type="button" onClick={onGoToOpportunities} className="underline font-medium">
@@ -342,6 +402,17 @@ export default function FutureOrdersModule({
           )}
         </div>
       </div>
+
+      {autoSkipped.length > 0 && (
+        <div role="status" data-testid="future-auto-skipped" className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
+          <Icon name="Copy" size={16} className="text-amber-600 flex-shrink-0" />
+          <span>
+            {autoSkipped.length === 1 ? '1 order was' : `${autoSkipped.length} orders were`} not moved automatically: the customer is
+            already in the {monthNameOf(currentMonthStart())} plan ({autoSkipped.map((o) => o.customer_name).join(', ')}). Use
+            &ldquo;Move to Current Sales Plan&rdquo; on the row to keep the existing item or add this one anyway.
+          </span>
+        </div>
+      )}
 
       {/* Parked-clients warning — pending orders sitting 90+ days with no progress */}
       {!loading && parkedCount > 0 && (
@@ -488,6 +559,7 @@ export default function FutureOrdersModule({
           })}
         </div>
       )}
+      {duplicateGuard.dialog}
     </div>
   );
 }

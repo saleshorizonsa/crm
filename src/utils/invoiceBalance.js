@@ -5,8 +5,13 @@
 //   (c) drop it                — the customer reduced the order; nothing written
 // The new row keeps the original deal's customer, owner and division (the
 // export-customer trigger still forces Export for an export customer), and says
-// where it came from in its notes / description. There is no column linking it
-// to the original deal, and none is added for this.
+// where it came from in its notes / description.
+//
+// Session 52a: a balance PLAN ITEM records its source deal in replaces_deal_id
+// (is_replacement left unset, so it is not shown as a replacement). That link
+// is what keeps it and the original deal's converted item from being counted
+// as duplicates (utils/planDuplicates.js); it is not asked about either — it
+// is the remainder of the same deal, not a second plan.
 //
 // And a WARNING, never a block, when an invoice number is already on another
 // deal of the company — compared through parseInvoiceNumbers, so "93002906"
@@ -95,6 +100,7 @@ export async function recordBalance({ choice, month, deal, invoiceDate, userId }
       status: 'open',
       notes: note,
       division_id: deal.division_id || null,
+      replaces_deal_id: deal.id,
     }).select().single();
     if (error) throw error;
     return { written: 'plan', row: data };
