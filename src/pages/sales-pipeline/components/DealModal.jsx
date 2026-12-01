@@ -17,7 +17,7 @@ import { useCurrency } from "../../../contexts/CurrencyContext";
 import { useAuth } from "../../../contexts/AuthContext";
 import { supabase } from "../../../lib/supabase";
 import { fetchAdditionalDivisions } from "utils/divisionMembership";
-import { useExportCustomer, EXPORT_LABEL } from "utils/exportCustomers";
+import { useCustomerDivisionLock } from "utils/customerDivision";
 import { useCustomerStrategy } from "utils/customerStrategy";
 import { StrategyBadge } from "components/strategy/StrategyBadge";
 // Deleting a deal must put its plan item back, and the dialog must say so.
@@ -435,29 +435,37 @@ const DealModal = ({
   // divisions — the database trigger enforces it, and the form says so
   // instead of offering a choice it would not honour. Al BADAH was marked Won
   // by a two-division owner and saved as PVC Compound; that is what this stops.
-  const exportCustomer = useExportCustomer({
+  //
+  // CUSTOMER'S DIVISION (session 51a): a customer with a division of its own
+  // locks the deal to it the same way (export first). useCustomerDivisionLock
+  // answers only about the CURRENT customer, like useExportCustomer did.
+  const customerLock = useCustomerDivisionLock({
     contactId: formData?.contact_id || null,
     companyId: deal?.company_id || userProfile?.company_id || null,
   });
+  const lockedDivisionId = customerLock.locked?.id || null;
   // What the lock replaced, so it can be put back (session 25).
   const exportForcedRef = useRef(null);   // { exportId, previous }
   useEffect(() => {
     // Only on a FINISHED answer about THIS customer — useExportCustomer
     // reports nothing else as export.
-    if (exportCustomer.loading || exportCustomer.contactId !== (formData?.contact_id || null)) return;
-    if (exportCustomer.isExport && exportCustomer.division?.id
-        && formData?.division_id !== exportCustomer.division.id) {
+    if (customerLock.loading || customerLock.contactId !== (formData?.contact_id || null)) return;
+    if (lockedDivisionId && formData?.division_id !== lockedDivisionId) {
       if (!exportForcedRef.current) {
-        exportForcedRef.current = { exportId: exportCustomer.division.id, previous: formData?.division_id ?? null };
+        exportForcedRef.current = { exportId: lockedDivisionId, previous: formData?.division_id ?? null };
+      } else {
+        // Another customer locked it to another division: what to put back
+        // stays what was there before ANY lock.
+        exportForcedRef.current = { ...exportForcedRef.current, exportId: lockedDivisionId };
       }
-      setFormData((prev) => ({ ...prev, division_id: exportCustomer.division.id }));
+      setFormData((prev) => ({ ...prev, division_id: lockedDivisionId }));
       return;
     }
     // The customer is NOT export, but the lock set Export earlier (another
     // customer chosen first in this form): put back what was there — the
     // stored division — and never leave Export behind.
     const forced = exportForcedRef.current;
-    if (!exportCustomer.isExport && forced) {
+    if (!lockedDivisionId && forced) {
       exportForcedRef.current = null;
       if (formData?.division_id === forced.exportId) {
         const restore = forced.previous && forced.previous !== forced.exportId
@@ -467,7 +475,7 @@ const DealModal = ({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exportCustomer.isExport, exportCustomer.loading, exportCustomer.contactId, exportCustomer.division?.id, formData?.division_id, formData?.contact_id]);
+  }, [lockedDivisionId, customerLock.loading, customerLock.contactId, formData?.division_id, formData?.contact_id]);
   // A different deal opened in this modal starts clean: its form is reloaded
   // from the deal, so nothing forced for the previous one applies.
   useEffect(() => { exportForcedRef.current = null; }, [deal?.id]);
@@ -2162,11 +2170,11 @@ const DealModal = ({
               {/* Only shown when the owner is in more than one division. With
                   a single division there is nothing to choose, so it stays
                   hidden and pre-filled exactly as before. */}
-              {exportCustomer.isExport ? (
+              {customerLock.locked ? (
                 <div data-testid="division-locked-export">
                   <label className="block text-sm font-medium text-card-foreground mb-1">Division</label>
                   <div className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-muted text-foreground" aria-readonly="true">
-                    {EXPORT_LABEL}
+                    {customerLock.locked.label}
                   </div>
                 </div>
               ) : ownerDivisions.length > 1 && (

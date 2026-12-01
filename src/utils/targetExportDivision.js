@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from 'lib/supabase';
 import { fetchExportFlags, fetchExportDivision } from 'utils/exportCustomers';
 import { useDivisionsForUser } from 'components/DivisionPicker';
+import {
+  probeCustomerDivision, fetchCustomerDivisions, fetchCompanyDivisions, customerDivisionLabel,
+} from 'utils/customerDivision';
 
 /**
  * EXPORT CUSTOMERS' TARGETS ARE EXPORT (session 50a).
@@ -50,6 +53,30 @@ export function classifyTargetCustomers(contactIds, exportIdSet) {
   else if (exportIds.length) kind = 'export';
   else if (localIds.length) kind = 'local';
   return { kind, exportIds, localIds };
+}
+
+/** Why a target spanning customers of several divisions cannot be saved (session 51a). */
+export const differentDivisionsMessage = (names) =>
+  `Customers of different divisions must be separate targets (${(names || []).map((x) => x || 'their division').join(' / ')})`;
+
+/**
+ * SESSION 51a — each customer's own division counts too. A customer resolves
+ * to Export when export, else to its own division (customer_division_for), else
+ * to nothing (the picker decides). groups: the distinct resolved divisions,
+ * null standing for "no division of its own".
+ * @returns {{ groups: Array<string|null>, byCustomer: Map<string, string|null>, anyOwnDivision: boolean }}
+ */
+export function classifyTargetDivisions(contactIds, exportIdSet, exportDivisionId, ownDivisionOf) {
+  const ids = [...new Set((contactIds || []).filter(Boolean))];
+  const byCustomer = new Map();
+  let anyOwnDivision = false;
+  ids.forEach((id) => {
+    if (exportDivisionId && exportIdSet && exportIdSet.has(id)) { byCustomer.set(id, exportDivisionId); return; }
+    const own = (ownDivisionOf && ownDivisionOf(id)) || null;
+    if (own) anyOwnDivision = true;
+    byCustomer.set(id, own);
+  });
+  return { groups: [...new Set(byCustomer.values())], byCustomer, anyOwnDivision };
 }
 
 /**
@@ -109,19 +136,31 @@ export function useTargetExportLock({
   }, [active, contactIds, saved, editingTargetId]);
   const key = ids.join(',');
 
-  // Export flags for exactly these customers, and which division is Export.
-  const [flags, setFlags] = useState({ key: null, exportIds: new Set(), division: null });
+  // Export flags for exactly these customers, and which division is Export —
+  // and (session 51a, only once customer_division_enabled() exists) each
+  // customer's own division and the company's divisions.
+  const [flags, setFlags] = useState({ key: null, exportIds: new Set(), division: null, own: new Map(), divisions: [] });
   useEffect(() => {
     let alive = true;
-    if (!active || !key || !companyId) { setFlags({ key, exportIds: new Set(), division: null }); return undefined; }
+    if (!active || !key || !companyId) { setFlags({ key, exportIds: new Set(), division: null, own: new Map(), divisions: [] }); return undefined; }
     (async () => {
-      const [{ ids: exportIds }, division] = await Promise.all([
-        fetchExportFlags(key.split(',')),
+      const list = key.split(',');
+      const [{ ids: exportIds }, division, on] = await Promise.all([
+        fetchExportFlags(list),
         fetchExportDivision(companyId),
+        probeCustomerDivision(),
       ]);
+      const [ownInfo, divisions] = on
+        ? await Promise.all([fetchCustomerDivisions(list), fetchCompanyDivisions(companyId)])
+        : [new Map(), []];
+      // Only a division of THIS company counts (the database's rule).
+      const own = new Map();
+      ownInfo.forEach((info, id) => {
+        if (info?.divisionId && divisions.some((d) => d.id === info.divisionId)) own.set(id, info.divisionId);
+      });
       // No Export division in this company: there is nothing to lock to, so no
       // customer counts as export (the rule useExportCustomer applies).
-      if (alive) setFlags({ key, exportIds: division ? exportIds : new Set(), division: division || null });
+      if (alive) setFlags({ key, exportIds: division ? exportIds : new Set(), division: division || null, own, divisions });
     })();
     return () => { alive = false; };
   }, [active, key, companyId]);
@@ -139,6 +178,29 @@ export function useTargetExportLock({
       checking: true,
       blockMessage: 'Checking which of these customers are export…',
     };
+  }
+
+  // SESSION 51a: a customer with a division of its own. Without any, the
+  // session-50a rule below answers exactly as before.
+  const split = classifyTargetDivisions(ids, flags.exportIds, flags.division?.id, (id) => flags.own.get(id));
+  if (split.anyOwnDivision) {
+    const nameOf = (id) => flags.divisions.find((d) => d.id === id)?.name
+      || options.find((o) => o.id === id)?.name || null;
+    if (split.groups.length === 1) {
+      const only = split.groups[0];
+      return {
+        locked: { id: only, label: customerDivisionLabel(nameOf(only)) },
+        kind: 'customer',
+        checking: false,
+        blockMessage: null,
+      };
+    }
+    // The "no division of its own" part goes where the picker says, else the primary.
+    const ownIds = new Set(split.groups.filter(Boolean));
+    const localId = (divisionId && !ownIds.has(divisionId) && divisionId)
+      || (primaryId && !ownIds.has(primaryId) && primaryId) || null;
+    const names = split.groups.map((g) => (g ? nameOf(g) : nameOf(localId)));
+    return { locked: null, kind: 'mixed', checking: false, blockMessage: differentDivisionsMessage(names) };
   }
 
   const { kind, exportIds } = classifyTargetCustomers(ids, flags.exportIds);

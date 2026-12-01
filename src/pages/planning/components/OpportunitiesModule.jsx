@@ -7,7 +7,8 @@ import { useCurrency } from 'contexts/CurrencyContext';
 import Icon from 'components/AppIcon';
 import SalesmanSelector from 'components/ui/SalesmanSelector';
 import DivisionPicker from 'components/DivisionPicker';
-import { useExportCustomer, useExportIds, EXPORT_LABEL } from 'utils/exportCustomers';
+import { useExportIds } from 'utils/exportCustomers';
+import { useCustomerDivisionLock } from 'utils/customerDivision';
 import ExportTag from 'components/ExportTag';
 import { useCustomerStrategies, strategySuffix } from 'utils/customerStrategy';
 import { ContactStrategyDot } from 'components/strategy/StrategyBadge';
@@ -207,7 +208,9 @@ export default function OpportunitiesModule({
   // Export customers (session 22): the form's division is locked to Export for
   // one, and the list tags them. Read on its own, so it degrades while the
   // migration is not applied.
-  const formExport = useExportCustomer({ contactId: form.contact_id || null, companyId: company?.id });
+  // ...and (session 51a) a customer with a division of its own locks the form
+  // to that division the same way. Export comes first.
+  const formLock = useCustomerDivisionLock({ contactId: form.contact_id || null, companyId: company?.id });
   const exportIds = useExportIds(opportunities.map((o) => o.contact_id));
   // Customer strategy (session 48): dot + label on plan items and the picker; nothing until it is on.
   const { map: strategyMap } = useCustomerStrategies(contacts.map((c) => c.id));
@@ -1555,8 +1558,9 @@ export default function OpportunitiesModule({
                   userId={editingOpp?.owner_id || user?.id}
                   value={form.division_id}
                   onChange={(id) => setForm((f) => ({ ...f, division_id: id }))}
-                  // An export customer's plan item is Export (session 22).
-                  locked={formExport.isExport ? { id: formExport.division.id, label: EXPORT_LABEL } : null}
+                  // An export customer's plan item is Export (session 22); a
+                  // customer with a division, that division (session 51a).
+                  locked={formLock.locked}
                 />
 
                 {/* Notes */}

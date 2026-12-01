@@ -16,6 +16,7 @@ import {
 } from "utils/planDivisions";
 import { isSelfApproved } from "utils/planSelfApproval";
 import { fetchAdditionalDivisions } from "utils/divisionMembership";
+import { useCustomerDivisionEnabled } from "utils/customerDivision";
 import { fetchMonthlyTargets, targetPerPerson } from "utils/planningCalculations";
 // Percentages that cannot crash a render. planning/index.jsx:1305 took the
 // whole page down in production on 2026-10-05 by calling .toFixed on a figure
@@ -309,6 +310,24 @@ const PlanningPage = () => {
     || (hasPlanDivision === true && subjectDivs.ownerId === viewedOwnerId);
   const [planDivision, setPlanDivision] = useState(null);
 
+  // ── PLUS ANY DIVISION THE PERSON HAS PLAN ITEMS IN (session 51a) ──────────
+  // A customer with a division of its own pulls its plan items into that
+  // division, whoever owns them: Kamal (PVC Compound + Export) plans Al Saggaf,
+  // a Pipes & Fittings customer, so his month gets a Pipes & Fittings plan
+  // holding that item, submitted and approved like his other two. Only for
+  // someone who already files per division (a one-plan person's single plan
+  // holds every item, whatever its division), and only once
+  // customer_division_enabled() exists. Filled by an effect further down
+  // (after planVersion), per month.
+  const customerDivisionOn = useCustomerDivisionEnabled();
+  const [itemDivs, setItemDivs] = useState({ ownerId: null, byMonth: {}, names: {} });
+  const divisionIdsOf = (monthKey) => {
+    if (!subjectDivs.ids) return null;
+    const extra = (itemDivs.ownerId === viewedOwnerId && itemDivs.byMonth[monthKey]) || [];
+    return [...subjectDivs.ids, ...extra.filter((d) => !subjectDivs.ids.includes(d))];
+  };
+  const divisionNameOf = (id) => subjectDivs.names[id] || itemDivs.names[id] || "Division";
+
   // ── Plan submission (deadline: 25th of the month) ───────────────────────────
   // Keyed BY PLAN MONTH rather than a single row, because in the last 7 days of
   // a month two plans can be open at once: this month's (due on the 25th, quite
@@ -398,13 +417,14 @@ const PlanningPage = () => {
   // division switch, and the bar below is about the division chosen; a
   // whole-month plan filed before the change (see utils/planDivisions) stays
   // one plan.
-  const unitsOfMonth = (m) => planUnitsFor(subjectDivs.ids, submissionRows[m]);
+  const unitsOfMonth = (m) => planUnitsFor(divisionIdsOf(m), submissionRows[m]);
   const activeUnits = unitsOfMonth(activeMonthKey);
-  const perDivision = !!subjectDivs.ids && !activeUnits[0]?.wholeMonth;
+  const activeDivisionIds = divisionIdsOf(activeMonthKey);
+  const perDivision = !!activeDivisionIds && !activeUnits[0]?.wholeMonth;
   const activeDivisionId = perDivision
-    ? (subjectDivs.ids.includes(planDivision) ? planDivision : subjectDivs.ids[0])
+    ? (activeDivisionIds.includes(planDivision) ? planDivision : activeDivisionIds[0])
     : null;
-  const activeDivisionName = activeDivisionId ? (subjectDivs.names[activeDivisionId] || "Division") : null;
+  const activeDivisionName = activeDivisionId ? divisionNameOf(activeDivisionId) : null;
   const planSubmission = (perDivision
     ? activeUnits.find((u) => u.divisionId === activeDivisionId)?.row
     : activeUnits[0]?.row) || null;
@@ -681,6 +701,40 @@ const PlanningPage = () => {
       failed: !!planned.failed,
     };
   }, [companyId]);
+  // Session 51a: the divisions the person on screen has plan items in, per
+  // month, beyond their own (see divisionIdsOf above). Re-read when the plan
+  // changes, so the item that brings a division in brings its plan with it.
+  useEffect(() => {
+    let alive = true;
+    if (!customerDivisionOn || !subjectDivs.ids || !companyId || !viewedOwnerId || subjectDivs.ownerId !== viewedOwnerId) {
+      setItemDivs({ ownerId: null, byMonth: {}, names: {} });
+      return undefined;
+    }
+    (async () => {
+      const months = [prevMonthKey, currentMonthKey, nextMonthKey];
+      const { data, error } = await supabase.from("opportunities")
+        .select("expected_month, division_id")
+        .eq("company_id", companyId)
+        .eq("owner_id", viewedOwnerId)
+        .in("expected_month", months)
+        .in("status", ["open", "converted"]);
+      if (!alive) return;
+      if (error) { setItemDivs({ ownerId: viewedOwnerId, byMonth: {}, names: {} }); return; }
+      const byMonth = {};
+      (data || []).forEach((o) => {
+        const m = String(o.expected_month || "").slice(0, 10);
+        if (!o.division_id || subjectDivs.ids.includes(o.division_id)) return;
+        const list = (byMonth[m] = byMonth[m] || []);
+        if (!list.includes(o.division_id)) list.push(o.division_id);
+      });
+      const extra = [...new Set(Object.values(byMonth).flat())];
+      const names = extra.length ? await fetchDivisionNames(extra) : {};
+      Object.values(byMonth).forEach((l) => l.sort((a, b) => String(names[a] || "").localeCompare(String(names[b] || ""))));
+      if (alive) setItemDivs({ ownerId: viewedOwnerId, byMonth, names });
+    })();
+    return () => { alive = false; };
+  }, [customerDivisionOn, subjectDivs, companyId, viewedOwnerId, planVersion, prevMonthKey, currentMonthKey, nextMonthKey]);
+
   // Your own plan; for a division plan, that division's (only while it is
   // your own plan on screen — subjectDivs describes the person on screen).
   const ownDivisionId = isViewingOther ? null : activeDivisionId;
@@ -1342,7 +1396,7 @@ const PlanningPage = () => {
         {showSubmitBar && perDivision && (
           <div className="flex items-center gap-2 mb-3 flex-wrap" role="tablist" aria-label="Plan division" data-testid="plan-division-switch">
             <span className="text-xs text-muted-foreground">Plan for</span>
-            {subjectDivs.ids.map((id) => {
+            {(activeDivisionIds || []).map((id) => {
               const row = activeUnits.find((u) => u.divisionId === id)?.row;
               const word = row?.is_locked ? (isSelfApproved(row) ? "self-approved" : "approved")
                 : row?.is_submitted ? "submitted"
@@ -1360,7 +1414,7 @@ const PlanningPage = () => {
                     on ? "bg-blue-600 text-white border-blue-600" : "bg-card text-foreground border-border hover:bg-muted"
                   }`}
                 >
-                  {subjectDivs.names[id] || "Division"}
+                  {divisionNameOf(id)}
                   <span className={`ml-1.5 text-[11px] ${on ? "text-blue-100" : "text-muted-foreground"}`}>· {word}</span>
                 </button>
               );
