@@ -1130,7 +1130,7 @@ async function buildDuplicateRows({ companyId, start, end, ownerIds, users }) {
   const nameOf = (id) => nameById.get(id) || '?';
   const [items, orders] = await Promise.all([
     fetchAllRows(() => supabase.from('opportunities')
-      .select('id, owner_id, contact_id, customer_name, planned_amount, status, expected_month, notes, created_at', { count: 'exact' })
+      .select('id, owner_id, contact_id, customer_name, planned_amount, status, expected_month, deal_id, replaces_deal_id, is_replacement, notes, created_at', { count: 'exact' })
       .eq('company_id', companyId)
       .in('status', DUP_PLANNED_STATUSES)
       .gte('expected_month', start)
@@ -1151,7 +1151,7 @@ async function buildDuplicateRows({ companyId, start, end, ownerIds, users }) {
     const per = new Map();
     groups.forEach((g) => {
       const p = per.get(g.ownerId) || { groups: 0, copies: 0, extra: 0 };
-      p.groups += 1; p.copies += g.count - 1; p.extra += g.extra;
+      p.groups += 1; p.copies += g.copies; p.extra += g.extra;
       per.set(g.ownerId, p);
     });
     return [...per.entries()].sort((a, b) => b[1].extra - a[1].extra)
@@ -1172,7 +1172,7 @@ async function buildDuplicateRows({ companyId, start, end, ownerIds, users }) {
       return;
     }
     const groups = groupDuplicates(s.rows, { contactName });
-    const extra = groups.reduce((t, g) => t + g.count - 1, 0);
+    const extra = groups.reduce((t, g) => t + g.copies, 0);
     out.push({
       ...row({
         label: s.label,

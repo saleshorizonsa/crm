@@ -5,8 +5,13 @@
 //   (c) drop it                — the customer reduced the order; nothing written
 // The new row keeps the original deal's customer, owner and division (the
 // export-customer trigger still forces Export for an export customer), and says
-// where it came from in its notes / description. There is no column linking it
-// to the original deal, and none is added for this.
+// where it came from in its notes / description.
+//
+// Session 52a: a balance PLAN ITEM records its source deal in replaces_deal_id
+// (is_replacement left unset, so it is not shown as a replacement). That link
+// is what keeps it and the original deal's converted item from being counted
+// as duplicates (utils/planDuplicates.js); it is not asked about either — it
+// is the remainder of the same deal, not a second plan.
 //
 // And a WARNING, never a block, when an invoice number is already on another
 // deal of the company — compared through parseInvoiceNumbers, so "93002906"
@@ -14,7 +19,6 @@
 import { supabase } from 'lib/supabase';
 import { dealService } from 'services/supabaseService';
 import { parseInvoiceNumbers } from 'utils/invoiceNumber';
-import { withDuplicateReason } from 'utils/planDuplicates';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const pad = (n) => String(n).padStart(2, '0');
@@ -74,16 +78,11 @@ function customerNameOf(deal) {
     || 'Unnamed customer').trim();
 }
 
-/** The customer name a balance plan item is filed under (for the duplicate question). */
-export function balanceCustomerName(deal) {
-  return customerNameOf(deal);
-}
-
 /**
  * Write what was chosen. (c) writes nothing.
  * @returns {{ written: 'plan'|'lead'|null, row: object|null }}
  */
-export async function recordBalance({ choice, month, deal, invoiceDate, userId, duplicateReason = null }) {
+export async function recordBalance({ choice, month, deal, invoiceDate, userId }) {
   const balance = balanceOf(deal);
   if (!balance || choice === BALANCE_CHOICE.drop) return { written: null, row: null };
   const note = balanceNote(deal, invoiceDate);
@@ -99,10 +98,9 @@ export async function recordBalance({ choice, month, deal, invoiceDate, userId, 
       planned_amount: balance,
       expected_month: month.first,
       status: 'open',
-      // Session 52a: "Add anyway" over an item already planned this month
-      // records why, under the balance note.
-      notes: duplicateReason ? withDuplicateReason(note, duplicateReason) : note,
+      notes: note,
       division_id: deal.division_id || null,
+      replaces_deal_id: deal.id,
     }).select().single();
     if (error) throw error;
     return { written: 'plan', row: data };

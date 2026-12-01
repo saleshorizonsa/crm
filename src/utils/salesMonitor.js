@@ -25,7 +25,9 @@ import { planDivisionsOf, planUnitsFor, planTitle, perDivisionStatusText } from 
 import { isSelfApproved, SELF_APPROVED } from 'utils/planSelfApproval';
 import { riyadhDate, riyadhToday } from 'utils/visits';
 import { parseInvoiceNumbers } from 'utils/invoiceNumber';
-import { PLANNED_STATUSES as PLANNED_DUP_STATUSES, duplicateReasonOf } from 'utils/planDuplicates';
+import {
+  PLANNED_STATUSES as PLANNED_DUP_STATUSES, duplicateReasonOf, businessKeys, balanceSourceOf,
+} from 'utils/planDuplicates';
 import {
   THRESHOLDS, RULE_SEVERITY, RULE_GROUP, SEVERITY_ORDER,
 } from 'utils/salesMonitorThresholds';
@@ -1114,14 +1116,19 @@ export function buildExceptions(c) {
       });
     byKey.forEach((list, k) => {
       if (list.length < 2) return;
+      // An invoice-balance item and its source deal's converted item are ONE
+      // piece of business, not two (businessKeys).
+      const keys = businessKeys(list.map((r) => r.item));
+      const pieces = new Set(list.map((r) => keys.get(r.item.id))).size;
+      if (pieces < 2) return;
       const copies = list.slice().sort((a, b) => String(a.item.created_at || '').localeCompare(String(b.item.created_at || '')));
       const newest = copies[copies.length - 1];
       const reasons = copies.map((r) => duplicateReasonOf(r.item)).filter(Boolean);
       // The name of a copy linked to the customer record, when one is.
       const named = copies.find((r) => r.item.contact_id) || newest;
       add('duplicate_plan_item', k, {
-        title: `Duplicate plan item: ${named.customer} ×${copies.length}`,
-        detail: copies.map((r) => `${Math.round(r.planned).toLocaleString('en-US')} (${r.status}, added ${dayLabel(riyadhDate(r.item.created_at)) || '?'})`).join(' + ')
+        title: `Duplicate plan item: ${named.customer} ×${pieces}`,
+        detail: copies.map((r) => `${Math.round(r.planned).toLocaleString('en-US')} (${r.status}${balanceSourceOf(r.item) ? ', balance of its deal' : ''}, added ${dayLabel(riyadhDate(r.item.created_at)) || '?'})`).join(' + ')
           + (reasons.length ? ` · reason: ${reasons.join('; ')}` : ''),
         ownerId: newest.ownerId, date: riyadhDate(newest.item.created_at) || c.monthStart,
         record: { kind: 'plan', oppId: newest.oppId },

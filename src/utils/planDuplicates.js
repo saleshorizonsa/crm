@@ -157,11 +157,39 @@ export async function findPendingOrders({ companyId, ownerId, contactId = null, 
 }
 
 /**
- * Group rows into duplicate sets: same owner, same customer key, same month.
- * Only groups of 2+ come back, biggest first. `rows` must already be filtered
- * to the statuses that count (PLANNED_STATUSES / pending).
- * @returns {Array<{ key, ownerId, month, customer, rows, count, amount, extra }>}
- *   extra = the amount above ONE copy (the sum of all but the largest row).
+ * The deal an invoice-balance plan item is the remainder of, or null.
+ * utils/invoiceBalance.js writes it to replaces_deal_id and leaves
+ * is_replacement unset; a real replacement (is_replacement true) is not one.
+ */
+export function balanceSourceOf(row) {
+  return row && !row.is_replacement && row.replaces_deal_id ? row.replaces_deal_id : null;
+}
+
+/**
+ * One key per piece of BUSINESS among rows of one owner/customer/month. A
+ * balance item and the item converted into its source deal (deal_id = that
+ * deal) share a key: they are one deal, split by a short invoice — not two
+ * plans. Every other row is its own key, exactly as before.
+ * @returns {Map<rowId, key>}
+ */
+export function businessKeys(rows) {
+  const sources = new Set((rows || []).map(balanceSourceOf).filter(Boolean));
+  const out = new Map();
+  (rows || []).forEach((r) => {
+    const src = balanceSourceOf(r);
+    out.set(r.id, src ? `deal:${src}` : (r.deal_id && sources.has(r.deal_id) ? `deal:${r.deal_id}` : `id:${r.id}`));
+  });
+  return out;
+}
+
+/**
+ * Group rows into duplicate sets: same owner, same customer key, same month,
+ * holding TWO OR MORE pieces of business (businessKeys). Biggest first.
+ * `rows` must already be filtered to the statuses that count
+ * (PLANNED_STATUSES / pending).
+ * @returns {Array<{ key, ownerId, month, customer, rows, count, copies, amount, extra }>}
+ *   count  = rows in the group (all listed); copies = pieces of business − 1;
+ *   extra  = the amount above ONE piece (the sum of all but the largest piece).
  */
 export function groupDuplicates(rows, { contactName = null, monthOf = (r) => r.expected_month } = {}) {
   const groups = new Map();
@@ -175,6 +203,10 @@ export function groupDuplicates(rows, { contactName = null, monthOf = (r) => r.e
   const out = [];
   groups.forEach((list, key) => {
     if (list.length < 2) return;
+    const keys = businessKeys(list);
+    const pieces = new Map();
+    list.forEach((r) => { const k = keys.get(r.id); pieces.set(k, (pieces.get(k) || 0) + num(r.planned_amount)); });
+    if (pieces.size < 2) return;
     const sorted = list.slice().sort((a, b) => num(b.planned_amount) - num(a.planned_amount)
       || String(a.created_at || '').localeCompare(String(b.created_at || '')));
     const amount = sorted.reduce((s, r) => s + num(r.planned_amount), 0);
@@ -186,8 +218,9 @@ export function groupDuplicates(rows, { contactName = null, monthOf = (r) => r.e
       customer: (first.contact_id && contactName?.get?.(first.contact_id)) || first.customer_name || '—',
       rows: sorted,
       count: sorted.length,
+      copies: pieces.size - 1,
       amount,
-      extra: amount - num(first.planned_amount),
+      extra: amount - Math.max(...pieces.values()),
     });
   });
   return out.sort((a, b) => b.extra - a.extra || a.key.localeCompare(b.key));
@@ -229,6 +262,7 @@ export function duplicateExportRows(groups, { nameOf = (id) => id, kind = 'plan 
         Kind: kind,
         'Created at': String(r.created_at || '').slice(0, 16).replace('T', ' '),
         'Reason recorded': duplicateReasonOf(r) || '',
+        'Balance of deal': balanceSourceOf(r) || '',
         'Record id': r.id,
       });
     });
