@@ -38,6 +38,7 @@ import { stageLabel } from "utils/stageLabels";
 import { useDuplicateGuard } from "components/planDuplicates/DuplicateGuard";
 import { DUPLICATE_ORDER_REASON_PREFIX } from "utils/planDuplicates";
 import { useMaterialGroups } from '../../../hooks/useMaterialGroups';
+import useDiscardGuard from '../../../hooks/useDiscardGuard';
 
 const CHANGE_REASONS = [
   { value: 'price_negotiation',     label: 'Price Negotiation / Discount',   icon: 'TrendingDown'  },
@@ -602,6 +603,25 @@ const DealModal = ({
   const emptyTaskForm = { title: "", description: "", due_date: "", priority: "medium", assigned_to: "" };
   const [taskForm,        setTaskForm]        = useState(emptyTaskForm);
   const [showLogActivityModal,  setShowLogActivityModal]  = useState(false);
+
+  // Session 52b: X / Cancel / Escape ask before typed deal data is thrown away.
+  // Lines added to or removed from a SAVED deal are written at once, but the
+  // deal's amount only on Save — so a changed amount does count as unsaved.
+  // Escape pauses while an unguarded question (collect warning, delete
+  // confirm) sits on top; the guarded ones below take Escape themselves.
+  const dealGuard = useDiscardGuard({
+    open: isOpen,
+    values: { formData, dealType, selectedProducts, uomValue, unitRate, finalAmount, changeReason, changeNotes, lineEditReason, taskForm },
+    onClose,
+    disabled: isSaving || isDeleting,
+    escape: !(showCollectWarn || showDeleteConfirm),
+  });
+  const moveFutureGuard = useDiscardGuard({ open: showMoveFuture, values: moveMonth, onClose: () => setShowMoveFuture(false), disabled: movingFuture });
+  const editReasonGuard = useDiscardGuard({
+    open: showEditReason,
+    values: editReason,
+    onClose: () => { setShowEditReason(false); setEditReason(''); setEditReasonError(''); pendingSaveRef.current = null; },
+  });
 
   // Filter by search only — group filtering is done at the DB query level
   const filteredProducts = useMemo(() => {
@@ -1861,7 +1881,7 @@ const DealModal = ({
 
   return (
     <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-300 flex items-center justify-center p-4">
-      <div className="bg-card border border-border rounded-lg shadow-enterprise-lg w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+      <div className="bg-card border border-border rounded-lg shadow-enterprise-lg w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col" {...dealGuard.armProps}>
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-border flex-shrink-0">
           <div className="flex items-center space-x-3">
@@ -1903,7 +1923,7 @@ const DealModal = ({
                 )}
               </div>
             )}
-            <Button variant="ghost" size="icon" onClick={onClose}>
+            <Button variant="ghost" size="icon" onClick={dealGuard.requestClose} aria-label="Close">
               <Icon name="X" size={20} />
             </Button>
           </div>
@@ -3043,7 +3063,7 @@ const DealModal = ({
           <div className="flex items-center space-x-3">
             <Button
               variant="ghost"
-              onClick={onClose}
+              onClick={dealGuard.requestClose}
               disabled={isSaving || isDeleting}
             >
               {t("common.cancel")}
@@ -3123,10 +3143,10 @@ const DealModal = ({
         <>
           <div
             className="fixed inset-0 z-[700] bg-black/50 backdrop-blur-sm"
-            onClick={() => setShowMoveFuture(false)}
+            data-testid="move-future-backdrop"
           />
           <div className="fixed inset-0 z-[700] flex items-center justify-center p-4 pointer-events-none">
-            <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md overflow-hidden pointer-events-auto border border-border">
+            <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md overflow-hidden pointer-events-auto border border-border" {...moveFutureGuard.armProps}>
               <div className="px-6 py-4 border-b border-border">
                 <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
                   <Icon name="CalendarClock" size={16} className="text-amber-600" /> Move to Future Orders
@@ -3168,7 +3188,8 @@ const DealModal = ({
               </div>
               <div className="px-6 py-4 border-t border-border flex gap-3 justify-end">
                 <button
-                  onClick={() => setShowMoveFuture(false)}
+                  type="button"
+                  onClick={moveFutureGuard.requestClose}
                   className="px-4 py-2 text-sm border border-border rounded-xl text-muted-foreground hover:bg-muted transition-colors"
                 >
                   Cancel
@@ -3188,6 +3209,7 @@ const DealModal = ({
               </div>
             </div>
           </div>
+          {moveFutureGuard.dialog}
         </>
       )}
 
@@ -3240,10 +3262,10 @@ const DealModal = ({
         <>
           <div
             className="fixed inset-0 z-[700] bg-black/50 backdrop-blur-sm"
-            onClick={() => { setShowEditReason(false); pendingSaveRef.current = null; }}
+            data-testid="edit-reason-backdrop"
           />
           <div className="fixed inset-0 z-[700] flex items-center justify-center p-4 pointer-events-none">
-            <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md overflow-hidden pointer-events-auto border border-border">
+            <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md overflow-hidden pointer-events-auto border border-border" {...editReasonGuard.armProps}>
               {/* Header */}
               <div className="px-6 py-4 border-b border-border bg-amber-50">
                 <h2 className="text-base font-semibold text-amber-800 flex items-center gap-2">
@@ -3305,7 +3327,8 @@ const DealModal = ({
               {/* Footer */}
               <div className="px-6 py-4 border-t border-border flex gap-3 justify-end">
                 <button
-                  onClick={() => { setShowEditReason(false); setEditReason(''); setEditReasonError(''); pendingSaveRef.current = null; }}
+                  type="button"
+                  onClick={editReasonGuard.requestClose}
                   className="px-4 py-2 text-sm border border-border rounded-xl text-muted-foreground hover:bg-muted transition-colors"
                 >
                   Go Back
@@ -3320,9 +3343,11 @@ const DealModal = ({
               </div>
             </div>
           </div>
+          {editReasonGuard.dialog}
         </>
       )}
       {futureDuplicateGuard.dialog}
+      {dealGuard.dialog}
     </div>
   );
 };

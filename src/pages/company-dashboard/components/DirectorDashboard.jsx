@@ -12,6 +12,7 @@ import Icon from "../../../components/AppIcon";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useCurrency } from "../../../contexts/CurrencyContext";
 import { useLanguage } from "../../../i18n";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 import {
   companyService,
   dealService,
@@ -246,6 +247,8 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
   const [editForm, setEditForm] = useState({ targetAmount: "", periodType: "monthly", periodStart: "", periodEnd: "", notes: "" });
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState("");
+  // Session 52b: X / Cancel / Escape ask before an edited target is thrown away.
+  const editTargetGuard = useDiscardGuard({ open: !!editingTarget, values: editForm, onClose: () => setEditingTarget(null), disabled: editSaving });
 
   // New enhanced data states
   const [executiveMetrics, setExecutiveMetrics] = useState(null);
@@ -2572,7 +2575,7 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
       {/* Edit Target Modal */}
       {editingTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6 max-h-[90vh] flex flex-col">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6 max-h-[90vh] flex flex-col" {...editTargetGuard.armProps}>
             <div className="flex items-center justify-between mb-5 flex-shrink-0">
               <div>
                 <h3 className="text-lg font-semibold text-gray-900">{t("dashboard.editSalesTarget")}</h3>
@@ -2581,7 +2584,7 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
                   {editingTarget.assignee?.role && ` · ${capitalize(editingTarget.assignee.role)}`}
                 </p>
               </div>
-              <button onClick={() => setEditingTarget(null)} className="p-1 hover:bg-gray-100 rounded">
+              <button type="button" onClick={editTargetGuard.requestClose} aria-label="Close" className="p-1 hover:bg-gray-100 rounded">
                 <Icon name="X" size={20} className="text-gray-500" />
               </button>
             </div>
@@ -2658,7 +2661,7 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
 
             <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-gray-200 flex-shrink-0">
               <button
-                onClick={() => setEditingTarget(null)}
+                onClick={editTargetGuard.requestClose}
                 disabled={editSaving}
                 className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
               >
@@ -2683,6 +2686,7 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
               </button>
             </div>
           </div>
+          {editTargetGuard.dialog}
         </div>
       )}
 

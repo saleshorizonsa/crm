@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 // Session 36: tabs, search and an .xlsx export — only when `tabs` is passed.
 import { resolveTabs, defaultSelection, excelRows, exportFileName } from "utils/drillTabs";
 import { exportToExcel } from "utils/exportUtils";
+import { discardGuardOpen } from "hooks/useDiscardGuard";
 
 /**
  * THE DRILL-DOWN SHEET — one implementation, used by every screen that has
@@ -352,7 +353,9 @@ export default function DrillSheet({
 
   // Esc closes, and the panel takes focus so a keyboard user is inside it.
   useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    // Session 52b: not while an entry window (e.g. Log a visit) is open inside
+    // the sheet — closing the sheet would throw its typed data away unasked.
+    const onKey = (e) => { if (e.key === "Escape" && !discardGuardOpen()) onClose(); };
     document.addEventListener("keydown", onKey);
     panelRef.current?.focus();
     return () => document.removeEventListener("keydown", onKey);

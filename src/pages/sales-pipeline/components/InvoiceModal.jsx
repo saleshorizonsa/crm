@@ -1,5 +1,6 @@
 import React from "react";
 import Icon from "../../../components/AppIcon";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 import {
   parseInvoiceNumbers,
   formatInvoiceNumbers,
@@ -74,6 +75,9 @@ export default function InvoiceModal({
   onCancel,
   onConfirm,
 }) {
+  // Session 52b: no close on an outside click; Cancel / Escape ask first when a
+  // number or date was typed. After a saved correction ("Close") nothing is pending.
+  const guard = useDiscardGuard({ open: !!deal, values: form, onClose: onCancel, disabled: saving, saved: !!result });
   if (!deal) return null;
   const correcting = mode === "correct";
 
@@ -86,9 +90,9 @@ export default function InvoiceModal({
 
   return (
     <>
-      <div className="fixed inset-0 z-[700] bg-black/40 backdrop-blur-sm" onClick={onCancel} />
+      <div className="fixed inset-0 z-[700] bg-black/40 backdrop-blur-sm" data-testid="modal-backdrop" />
       <div className="fixed inset-0 z-[700] flex items-center justify-center p-4 pointer-events-none">
-        <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md overflow-hidden pointer-events-auto border border-border">
+        <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md overflow-hidden pointer-events-auto border border-border" {...guard.armProps}>
           <div className={`px-6 py-4 border-b border-border ${correcting ? "bg-amber-50" : "bg-green-50"}`}>
             <h2
               className={`text-base font-semibold flex items-center gap-2 ${
@@ -255,7 +259,8 @@ export default function InvoiceModal({
 
           <div className="px-6 py-4 border-t border-border flex gap-3 justify-end">
             <button
-              onClick={onCancel}
+              type="button"
+              onClick={guard.requestClose}
               className="px-4 py-2 text-sm border border-border rounded-xl text-muted-foreground hover:bg-muted transition-colors"
             >
               {result ? "Close" : "Cancel"}
@@ -279,6 +284,7 @@ export default function InvoiceModal({
           </div>
         </div>
       </div>
+      {guard.dialog}
     </>
   );
 }

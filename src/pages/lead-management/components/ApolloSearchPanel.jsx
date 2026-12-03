@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import Icon from "../../../components/AppIcon";
 import Button from "../../../components/ui/Button";
 import { leadService } from "../../../services/leadService";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
 const REGIONS = [
   { value: "",        label: "Select region…"  },
@@ -37,6 +38,10 @@ const ApolloSearchPanel = ({ isOpen, onClose, onImport, companyId }) => {
   const [importing, setImporting] = useState(false);
   const [error,     setError]     = useState("");
   const [searched,  setSearched]  = useState(false);
+
+  // Session 52b: no close on an outside click; X / Escape ask first when
+  // filters were set or results picked for import.
+  const guard = useDiscardGuard({ open: isOpen, values: { filters, selected: Array.from(selected) }, onClose, disabled: importing });
 
   if (!isOpen) return null;
 
@@ -97,10 +102,10 @@ const ApolloSearchPanel = ({ isOpen, onClose, onImport, companyId }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/40" data-testid="modal-backdrop" />
 
       {/* Slide-in panel */}
-      <div className="relative ml-auto w-full max-w-xl bg-white shadow-2xl flex flex-col h-full">
+      <div className="relative ml-auto w-full max-w-xl bg-white shadow-2xl flex flex-col h-full" {...guard.armProps}>
 
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 flex-shrink-0">
@@ -113,7 +118,7 @@ const ApolloSearchPanel = ({ isOpen, onClose, onImport, companyId }) => {
               <p className="text-xs text-gray-500">Find and import prospects</p>
             </div>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 rounded-md">
+          <button type="button" onClick={guard.requestClose} aria-label="Close" className="text-gray-400 hover:text-gray-600 p-1 rounded-md">
             <Icon name="X" size={18} />
           </button>
         </div>
@@ -313,6 +318,7 @@ const ApolloSearchPanel = ({ isOpen, onClose, onImport, companyId }) => {
           </div>
         )}
       </div>
+      {guard.dialog}
     </div>
   );
 };

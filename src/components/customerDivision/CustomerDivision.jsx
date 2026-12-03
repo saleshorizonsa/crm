@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useLanguage } from "../../i18n";
 import { useAuth } from "../../contexts/AuthContext";
+import useDiscardGuard from "../../hooks/useDiscardGuard";
 import {
   NO_DIVISION, EXPORT_KEY, canSetCustomerDivision, setCustomerDivision,
   useCustomerDivisionInfo, useCompanyDivisions, exportDivisionOf,
@@ -60,6 +61,8 @@ export function SetCustomerDivisionDialog({ contacts, companyId, current = null,
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [done, setDone] = useState(false);
+  // Session 52b: no close on an outside click; Cancel / Escape ask first.
+  const guard = useDiscardGuard({ values: choice, onClose, disabled: busy });
   const list = contacts || [];
   const exportCount = list.filter((c) => c?.is_export).length;
   const ids = list.filter((c) => c && !c.is_export).map((c) => c.id);
@@ -86,14 +89,14 @@ export function SetCustomerDivisionDialog({ contacts, companyId, current = null,
     if (r.notChanged.length) lines.push(tf(t, "custDivision.notChanged", { n: r.notChanged.length }));
     if (exportCount) lines.push(tf(t, "custDivision.exportSkipped", { n: exportCount }));
     onSaved?.(r);
-    if (lines.length) { setMessage(lines.join(" ")); setDone(true); return; }
+    if (lines.length) { guard.markSaved(); setMessage(lines.join(" ")); setDone(true); return; }
     onClose?.();
   };
 
   return (
     <div className="fixed inset-0 z-[800] flex items-center justify-center p-4" data-testid="customer-division-dialog" onClick={(e) => e.stopPropagation()}>
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-white rounded-xl shadow-xl w-full max-w-sm p-5 space-y-3">
+      <div className="absolute inset-0 bg-black/40" data-testid="modal-backdrop" />
+      <div className="relative bg-white rounded-xl shadow-xl w-full max-w-sm p-5 space-y-3" {...guard.armProps}>
         <h3 className="text-base font-semibold text-gray-900">
           {current ? t("custDivision.change") : t("custDivision.set")}
           {many && <span className="ml-2 text-xs font-normal text-gray-500">{list.length} {t("custDivision.selected")}</span>}
@@ -111,12 +114,13 @@ export function SetCustomerDivisionDialog({ contacts, companyId, current = null,
         {!choice && <p className="text-[11px] text-gray-500">{t("custDivision.clearHelp")}</p>}
         {message && <p className={`text-xs ${done ? "text-gray-700" : "text-red-600"}`} data-testid="customer-division-message">{message}</p>}
         <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="px-3 py-1.5 text-sm rounded-md border border-gray-300 text-gray-700">{t("custDivision.cancel")}</button>
+          <button type="button" onClick={guard.requestClose} className="px-3 py-1.5 text-sm rounded-md border border-gray-300 text-gray-700">{t("custDivision.cancel")}</button>
           {!done && (
             <button type="button" onClick={save} disabled={busy} data-testid="customer-division-save" className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white disabled:opacity-50">{t("custDivision.save")}</button>
           )}
         </div>
       </div>
+      {guard.dialog}
     </div>
   );
 }

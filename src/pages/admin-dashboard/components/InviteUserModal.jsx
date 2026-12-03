@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase, supabaseAuthIsolated } from '../../../lib/supabase';
 import { useAuth } from '../../../contexts/AuthContext';
 import Icon from '../../../components/AppIcon';
+import useDiscardGuard from '../../../hooks/useDiscardGuard';
 
 const ROLES = [
   { value: 'salesman',   label: 'Salesman'        },
@@ -258,11 +259,16 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
     onClose?.();
   }
 
+  // Session 52b: X / Cancel / Escape ask before typed user details are thrown
+  // away. Escape does nothing on the success step, so the one-time credentials
+  // are not closed by accident.
+  const guard = useDiscardGuard({ open: isOpen, values: form, onClose, disabled: saving, escape: step === 'form' });
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden max-h-[90vh] overflow-y-auto" {...guard.armProps}>
 
         {/* ── FORM STEP ── */}
         {step === 'form' && (
@@ -277,7 +283,7 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
                   <p className="text-xs text-text-tertiary">No email sent — share credentials manually</p>
                 </div>
               </div>
-              <button onClick={onClose} className="p-2 rounded-lg hover:bg-background-secondary text-text-tertiary">
+              <button type="button" onClick={guard.requestClose} aria-label="Close" className="p-2 rounded-lg hover:bg-background-secondary text-text-tertiary">
                 <Icon name="X" size={16} />
               </button>
             </div>
@@ -422,7 +428,7 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
             </div>
 
             <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-border-tertiary">
-              <button onClick={onClose} className="px-4 py-2 text-sm text-text-secondary rounded-xl hover:bg-background-secondary">
+              <button type="button" onClick={guard.requestClose} className="px-4 py-2 text-sm text-text-secondary rounded-xl hover:bg-background-secondary">
                 Cancel
               </button>
               <button
@@ -513,6 +519,7 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
         )}
 
       </div>
+      {guard.dialog}
     </div>
   );
 }

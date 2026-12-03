@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import useDiscardGuard from "../hooks/useDiscardGuard";
 import Input from "./ui/Input";
 import Select from "./ui/Select";
 import Button from "./ui/Button";
@@ -140,6 +141,9 @@ const ManagerSalesTargetAssignment = ({
   const [subordinates, setSubordinates] = useState([]);
   const [subordinateClients, setSubordinateClients] = useState([]);
   const [loading, setLoading] = useState(false);
+  // Session 52b: the Create Customer window asks before X / Cancel / Escape
+  // throw away what was typed.
+  const createClientGuard = useDiscardGuard({ open: showCreateClient, values: newClient, onClose: () => setShowCreateClient(false), disabled: loading });
   const [loadingSubordinates, setLoadingSubordinates] = useState(true);
   const [loadingClients, setLoadingClients] = useState(false);
   const [error, setError] = useState("");
@@ -1387,7 +1391,7 @@ const ManagerSalesTargetAssignment = ({
         {/* Create Client Modal */}
         {showCreateClient && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div className="bg-card border border-border rounded-lg p-6 w-full max-w-md mx-4 max-h-[90vh] flex flex-col">
+            <div className="bg-card border border-border rounded-lg p-6 w-full max-w-md mx-4 max-h-[90vh] flex flex-col" {...createClientGuard.armProps}>
               <div className="flex items-center justify-between mb-4 flex-shrink-0">
                 <h4 className="text-lg font-semibold text-card-foreground">
                   Create New Customer
@@ -1395,7 +1399,7 @@ const ManagerSalesTargetAssignment = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => setShowCreateClient(false)}
+                  onClick={createClientGuard.requestClose}
                 >
                   <Icon name="X" size={16} />
                 </Button>
@@ -1488,7 +1492,7 @@ const ManagerSalesTargetAssignment = ({
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setShowCreateClient(false)}
+                    onClick={createClientGuard.requestClose}
                     className="flex-1"
                   >
                     Cancel
@@ -1504,6 +1508,7 @@ const ManagerSalesTargetAssignment = ({
                 </div>
               </div>
             </div>
+            {createClientGuard.dialog}
           </div>
         )}
 

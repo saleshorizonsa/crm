@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import Icon from "components/AppIcon";
 import Button from "components/ui/Button";
 import Select from "components/ui/Select";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 import {
   companyService,
   adminService,
@@ -15,6 +16,8 @@ const ProductUploadModal = ({ onClose, onSuccess }) => {
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [dragActive, setDragActive] = useState(false);
   const [uploadStatus, setUploadStatus] = useState(null);
+  // Session 52b: X / Cancel / Escape ask before a chosen file is thrown away.
+  const guard = useDiscardGuard({ values: { selectedCompany, file }, onClose, disabled: loading });
 
   useEffect(() => {
     loadCompanies();
@@ -238,7 +241,7 @@ const ProductUploadModal = ({ onClose, onSuccess }) => {
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-background border border-border rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-background border border-border rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto" {...guard.armProps}>
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-border">
           <div className="flex items-center gap-3">
@@ -253,7 +256,7 @@ const ProductUploadModal = ({ onClose, onSuccess }) => {
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={guard.requestClose}
             className="text-muted-foreground hover:text-foreground hover:bg-accent p-2 rounded-lg transition-colors"
             disabled={loading}
           >
@@ -423,7 +426,7 @@ const ProductUploadModal = ({ onClose, onSuccess }) => {
           <div className="flex gap-3 pt-4">
             <Button
               variant="outline"
-              onClick={onClose}
+              onClick={guard.requestClose}
               className="flex-1"
               disabled={loading}
             >
@@ -449,6 +452,7 @@ const ProductUploadModal = ({ onClose, onSuccess }) => {
           </div>
         </div>
       </div>
+      {guard.dialog}
     </div>
   );
 };

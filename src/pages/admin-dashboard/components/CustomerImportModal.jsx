@@ -1,5 +1,6 @@
 import React, { useState, useRef } from "react";
 import Icon from "components/AppIcon";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 import { supabase } from "../../../lib/supabase";
 import { useAuth } from "../../../contexts/AuthContext";
 import {
@@ -21,6 +22,12 @@ const CustomerImportModal = ({ isOpen, onClose, onSuccess, adminCompany }) => {
   const [importResult, setImportResult]     = useState(null);
   const [dragOver, setDragOver]       = useState(false);
   const fileRef = useRef(null);
+  // Session 52b: X / Cancel / Escape ask before a chosen file or a previewed
+  // import is thrown away; after the import ("Close") nothing is pending.
+  const guard = useDiscardGuard({
+    open: isOpen, values: { file, step }, onClose: () => { reset(); onClose(); },
+    disabled: step === "importing", saved: step === "done",
+  });
 
   if (!isOpen) return null;
 
@@ -154,7 +161,7 @@ const CustomerImportModal = ({ isOpen, onClose, onSuccess, adminCompany }) => {
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-card border border-border rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+      <div className="bg-card border border-border rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col" {...guard.armProps}>
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
@@ -168,7 +175,7 @@ const CustomerImportModal = ({ isOpen, onClose, onSuccess, adminCompany }) => {
             </div>
           </div>
           {step !== "importing" && (
-            <button onClick={() => { reset(); onClose(); }} className="p-2 hover:bg-accent rounded-lg transition-colors text-muted-foreground">
+            <button onClick={guard.requestClose} className="p-2 hover:bg-accent rounded-lg transition-colors text-muted-foreground">
               <Icon name="X" size={18} />
             </button>
           )}
@@ -381,7 +388,7 @@ const CustomerImportModal = ({ isOpen, onClose, onSuccess, adminCompany }) => {
           {step === "upload" && (
             <>
               <p className="text-xs text-muted-foreground">Max 10,000 rows per import</p>
-              <button onClick={() => { reset(); onClose(); }} className="px-4 py-2 text-sm rounded-lg border border-border hover:bg-accent transition-colors">
+              <button onClick={guard.requestClose} className="px-4 py-2 text-sm rounded-lg border border-border hover:bg-accent transition-colors">
                 Cancel
               </button>
             </>
@@ -405,7 +412,7 @@ const CustomerImportModal = ({ isOpen, onClose, onSuccess, adminCompany }) => {
           {step === "done" && (
             <div className="flex justify-end w-full">
               <button
-                onClick={() => { reset(); onClose(); }}
+                onClick={guard.requestClose}
                 className="px-5 py-2 text-sm bg-primary text-primary-foreground rounded-lg font-medium hover:bg-primary/90 transition-colors"
               >
                 Close
@@ -414,6 +421,7 @@ const CustomerImportModal = ({ isOpen, onClose, onSuccess, adminCompany }) => {
           )}
         </div>
       </div>
+      {guard.dialog}
     </div>
   );
 };

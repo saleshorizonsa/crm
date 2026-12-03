@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import ContactSearchInput from '../ui/ContactSearchInput';
 import { X, RefreshCw, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useDuplicateGuard } from '../planDuplicates/DuplicateGuard';
+import useDiscardGuard from '../../hooks/useDiscardGuard';
 import { sameCustomer, replacementSameCustomerMessage, withDuplicateReason } from '../../utils/planDuplicates';
 
 const fmtSAR = (n) => new Intl.NumberFormat('en-SA', { maximumFractionDigits: 0 }).format(Number(n) || 0);
@@ -30,6 +31,8 @@ export default function ReplacementModal({ removedDeal, removalType, movingToMon
   // This modal never passed one, so the dropdown was empty for EVERY customer,
   // not just those with a Lost deal or a Future Order.
   const [contacts, setContacts] = useState([]);
+  // Session 52b: X / Cancel / Escape ask before a typed replacement is thrown away.
+  const guard = useDiscardGuard({ values: form, onClose, disabled: saving });
 
   useEffect(() => {
     let cancelled = false;
@@ -130,7 +133,7 @@ export default function ReplacementModal({ removedDeal, removalType, movingToMon
     <>
       <div className="fixed inset-0 z-[70] bg-black bg-opacity-50 backdrop-blur-sm" />
       <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 pointer-events-none">
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden pointer-events-auto">
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden pointer-events-auto" {...guard.armProps}>
           {/* Header */}
           <div className="px-6 py-4 border-b border-gray-200 bg-amber-50 flex-shrink-0">
             <div className="flex items-center justify-between">
@@ -140,7 +143,7 @@ export default function ReplacementModal({ removedDeal, removalType, movingToMon
                 </h2>
                 <p className="text-xs text-amber-600 mt-0.5">Required before completing removal</p>
               </div>
-              <button onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-amber-100 transition-colors">
+              <button type="button" onClick={guard.requestClose} aria-label="Close" className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-amber-100 transition-colors">
                 <X size={16} className="text-amber-700" />
               </button>
             </div>
@@ -204,7 +207,7 @@ export default function ReplacementModal({ removedDeal, removalType, movingToMon
           {errors.save && <p className="px-6 pb-2 text-xs text-red-600" data-testid="replacement-save-error">{errors.save}</p>}
           {/* Footer */}
           <div className="px-6 py-4 border-t border-gray-100 flex gap-3 justify-end flex-shrink-0">
-            <button onClick={onClose} className="px-4 py-2 text-sm border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50">
+            <button type="button" onClick={guard.requestClose} className="px-4 py-2 text-sm border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50">
               Cancel
             </button>
             <button
@@ -220,6 +223,7 @@ export default function ReplacementModal({ removedDeal, removalType, movingToMon
         </div>
       </div>
       {duplicateGuard.dialog}
+      {guard.dialog}
     </>
   );
 }

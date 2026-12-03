@@ -9,6 +9,7 @@ import { isMissingColumn } from '../../utils/missingColumn';
 import PurposeField from '../PurposeField';
 import { usePurposeColumns, purposeFields, DEFAULT_PURPOSE } from '../../utils/visitPurpose';
 import { emitNextStep } from '../../utils/nextStepBus';
+import useDiscardGuard from '../../hooks/useDiscardGuard';
 import {
   Phone, MapPin, MessageCircle, Mail, X, CheckCircle,
   Calendar, Clock, ArrowRight,
@@ -77,6 +78,8 @@ export default function ContactReportModal({ deal, onClose, onSaved, nextStage =
   // fails, the modal stays open for a retry — and a retry must not file a
   // second contact report for the same conversation.
   const reportSaved = useRef(false);
+  // Session 52b: no close on an outside click; X / Cancel / Escape ask first.
+  const guard = useDiscardGuard({ values: { form, customerId }, onClose, disabled: saving });
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -189,9 +192,9 @@ export default function ContactReportModal({ deal, onClose, onSaved, nextStage =
 
   return (
     <>
-      <div className="fixed inset-0 z-[60] bg-black bg-opacity-40 backdrop-blur-sm" onClick={onClose} />
+      <div className="fixed inset-0 z-[60] bg-black bg-opacity-40 backdrop-blur-sm" data-testid="modal-backdrop" />
       <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 pointer-events-none">
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden pointer-events-auto">
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden pointer-events-auto" {...guard.armProps}>
           {/* Header */}
           <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between flex-shrink-0 bg-blue-50">
             <div className="min-w-0">
@@ -203,7 +206,7 @@ export default function ContactReportModal({ deal, onClose, onSaved, nextStage =
                 )}
               </p>
             </div>
-            <button onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-blue-100 transition-colors flex-shrink-0">
+            <button type="button" onClick={guard.requestClose} aria-label="Close" className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-blue-100 transition-colors flex-shrink-0">
               <X size={16} className="text-blue-700" />
             </button>
           </div>
@@ -379,7 +382,7 @@ export default function ContactReportModal({ deal, onClose, onSaved, nextStage =
 
           {/* Footer */}
           <div className="px-6 py-4 border-t border-gray-200 flex gap-3 justify-end flex-shrink-0">
-            <button onClick={onClose} className="px-4 py-2 text-sm border border-gray-300 rounded-xl text-gray-700 hover:bg-gray-50">
+            <button type="button" onClick={guard.requestClose} className="px-4 py-2 text-sm border border-gray-300 rounded-xl text-gray-700 hover:bg-gray-50">
               Cancel
             </button>
             <button
@@ -394,6 +397,7 @@ export default function ContactReportModal({ deal, onClose, onSaved, nextStage =
           </div>
         </div>
       </div>
+      {guard.dialog}
     </>
   );
 }

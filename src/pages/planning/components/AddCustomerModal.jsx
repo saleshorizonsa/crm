@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from 'lib/supabase';
 import { useAuth } from 'contexts/AuthContext';
 import Icon from 'components/AppIcon';
+import useDiscardGuard from '../../../hooks/useDiscardGuard';
 
 // ---------------------------------------------------------------------------
 // Default form state factory
@@ -60,6 +61,9 @@ export default function AddCustomerModal({
         .then(({ data }) => setSalesmen(data || []));
     }
   }, [isOpen, adminCompany, canAssign]);
+
+  // Session 52b: no close on an outside click; X / Cancel / Escape ask first.
+  const guard = useDiscardGuard({ open: isOpen, values: form, onClose, disabled: saving });
 
   if (!isOpen) return null;
 
@@ -128,12 +132,10 @@ export default function AddCustomerModal({
     /* Backdrop */
     <div
       className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      data-testid="modal-backdrop"
     >
       {/* Modal panel */}
-      <div className="w-full max-w-lg bg-card rounded-xl shadow-2xl flex flex-col max-h-[90vh]">
+      <div className="w-full max-w-lg bg-card rounded-xl shadow-2xl flex flex-col max-h-[90vh]" {...guard.armProps}>
 
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
@@ -142,7 +144,8 @@ export default function AddCustomerModal({
             <h2 className="text-base font-semibold">Add Customer</h2>
           </div>
           <button
-            onClick={onClose}
+            type="button"
+            onClick={guard.requestClose}
             className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             aria-label="Close modal"
           >
@@ -348,7 +351,7 @@ export default function AddCustomerModal({
         <div className="shrink-0 px-5 py-4 border-t border-border flex items-center justify-end gap-3">
           <button
             type="button"
-            onClick={onClose}
+            onClick={guard.requestClose}
             className="px-4 py-2 text-sm font-medium rounded-lg border border-border text-foreground hover:bg-muted transition-colors"
           >
             Cancel
@@ -385,6 +388,7 @@ export default function AddCustomerModal({
           </button>
         </div>
       </div>
+      {guard.dialog}
     </div>
   );
 }

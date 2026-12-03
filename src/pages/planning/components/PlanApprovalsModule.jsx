@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from 'contexts/AuthContext';
 import { supabase } from 'lib/supabase';
 import Icon from 'components/AppIcon';
+import useDiscardGuard from 'hooks/useDiscardGuard';
 import { monthKeyOf, monthLabelOf } from 'utils/planMonths';
 import {
   fetchPendingApprovals,
@@ -38,6 +39,8 @@ export default function PlanApprovalsModule({ adminCompany, onChange }) {
   const [busyId, setBusyId] = useState(null);
   const [rejecting, setRejecting] = useState(null); // submission being rejected
   const [reason, setReason] = useState('');
+  // Session 52b: Cancel / Escape ask before a typed send-back reason is thrown away.
+  const rejectGuard = useDiscardGuard({ open: !!rejecting, values: reason, onClose: () => { setRejecting(null); setReason(''); } });
   const [viewing, setViewing] = useState(null);     // { row, opps, loading }
   // ownerId -> approverId. Only the resolved approver may decide a given plan;
   // everyone else in scope (typically the director) gets read-only oversight.
@@ -268,7 +271,7 @@ export default function PlanApprovalsModule({ adminCompany, onChange }) {
       {/* Reject — reason is mandatory, it is sent to the salesman verbatim. */}
       {rejecting && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="bg-card border border-border rounded-xl p-4 w-full max-w-md">
+          <div className="bg-card border border-border rounded-xl p-4 w-full max-w-md" {...rejectGuard.armProps}>
             <h3 className="text-sm font-semibold text-foreground mb-1">
               Send back {rejecting.owner?.full_name ? titleOf(rejecting) : 'this plan'}
             </h3>
@@ -285,7 +288,8 @@ export default function PlanApprovalsModule({ adminCompany, onChange }) {
             />
             <div className="mt-3 flex justify-end gap-2">
               <button
-                onClick={() => { setRejecting(null); setReason(''); }}
+                type="button"
+                onClick={rejectGuard.requestClose}
                 className="text-xs px-3 py-1.5 rounded-lg border border-border hover:bg-muted"
               >
                 Cancel
@@ -299,6 +303,7 @@ export default function PlanApprovalsModule({ adminCompany, onChange }) {
               </button>
             </div>
           </div>
+          {rejectGuard.dialog}
         </div>
       )}
 

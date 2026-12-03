@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from "react";
 import {
   findPlannedItems, findPendingOrders, alreadyPlannedMessage, alreadyPendingMessage, monthLabelOf,
 } from "utils/planDuplicates";
+import useDiscardGuard from "../../hooks/useDiscardGuard";
 
 /**
  * THE DUPLICATE QUESTION (session 52a). Every path that creates a plan item
@@ -69,15 +70,18 @@ function DuplicateDialog({ spec, onDone }) {
   const [adding, setAdding] = useState(false);
   const [reason, setReason] = useState("");
   const [err, setErr] = useState("");
+  // Session 52b: an outside click no longer answers Cancel; Cancel / Escape ask
+  // first once a reason has been typed.
+  const guard = useDiscardGuard({ values: reason, onClose: () => onDone({ action: "cancel", reason: null }) });
   const confirmAdd = () => {
     if (!reason.trim()) { setErr("Say why it is added again."); return; }
     onDone({ action: "add", reason: reason.trim() });
   };
   return (
     <>
-      <div className="fixed inset-0 z-[900] bg-black/40" onClick={() => onDone({ action: "cancel", reason: null })} />
+      <div className="fixed inset-0 z-[900] bg-black/40" data-testid="modal-backdrop" />
       <div className="fixed inset-0 z-[900] flex items-center justify-center p-4 pointer-events-none">
-        <div role="dialog" aria-label="Already planned" data-testid="duplicate-dialog" data-kind={spec.kind}
+        <div role="dialog" aria-label="Already planned" data-testid="duplicate-dialog" data-kind={spec.kind} {...guard.armProps}
           className="pointer-events-auto bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-amber-200">
           <div className="px-5 py-3 border-b border-amber-100 bg-amber-50">
             <h2 className="text-sm font-semibold text-amber-900">{spec.title}</h2>
@@ -95,7 +99,7 @@ function DuplicateDialog({ spec, onDone }) {
             )}
           </div>
           <div className="px-5 py-3 border-t border-gray-100 flex flex-wrap gap-2 justify-end">
-            <button type="button" data-testid="duplicate-cancel" onClick={() => onDone({ action: "cancel", reason: null })}
+            <button type="button" data-testid="duplicate-cancel" onClick={guard.requestClose}
               className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 text-gray-700">Cancel</button>
             {!adding ? (
               <>
@@ -113,6 +117,7 @@ function DuplicateDialog({ spec, onDone }) {
           </div>
         </div>
       </div>
+      {guard.dialog}
     </>
   );
 }

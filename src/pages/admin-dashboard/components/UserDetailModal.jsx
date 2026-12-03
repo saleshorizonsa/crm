@@ -7,6 +7,7 @@ import {
   companyService,
 } from "../../../services/supabaseService";
 import AdminAccountActions from "./AdminAccountActions";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
 const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
   const [editing, setEditing] = useState(false);
@@ -20,6 +21,10 @@ const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
     company_id: user?.company_id || null,
     supervisor_id: user?.supervisor_id || null,
   });
+  // Session 52b: X / Escape ask before an unsaved edit (organisation, name or
+  // password) is thrown away.
+  const [accountUnsaved, setAccountUnsaved] = useState(false);
+  const guard = useDiscardGuard({ values: { formData, accountUnsaved }, onClose, disabled: loading });
 
   useEffect(() => {
     if (editing) {
@@ -129,7 +134,7 @@ const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+      <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col" {...guard.armProps}>
         {/* Header */}
         <div className="px-6 py-5 border-b border-gray-200">
           <div className="flex items-start justify-between">
@@ -168,7 +173,9 @@ const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
               </div>
             </div>
             <button
-              onClick={onClose}
+              type="button"
+              onClick={guard.requestClose}
+              aria-label="Close"
               className="text-gray-400 hover:text-gray-600 p-1 rounded hover:bg-gray-100 transition-colors"
             >
               <Icon name="X" size={20} />
@@ -293,6 +300,7 @@ const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
                 setDisplayName(name);
                 onRefresh?.();
               }}
+              onDirtyChange={setAccountUnsaved}
             />
 
             {/* Viewer read-only note */}
@@ -394,6 +402,7 @@ const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
           </div>
         </div>
       </div>
+      {guard.dialog}
     </div>
   );
 };

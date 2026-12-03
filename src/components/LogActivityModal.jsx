@@ -7,6 +7,7 @@ import { activityService } from '../services/supabaseService';
 import { useAuth } from '../contexts/AuthContext';
 import { format } from 'date-fns';
 import CustomerPicker from './CustomerPicker';
+import useDiscardGuard from '../hooks/useDiscardGuard';
 
 // A visit, call or WhatsApp names its customer (session 34). Opened from a
 // customer or a deal, the customer is already known; opened from a quick
@@ -41,6 +42,9 @@ export default function LogActivityModal({ isOpen, onClose, onSaved, dealId, con
       setPurpose(DEFAULT_PURPOSE);
     }
   }, [isOpen]);
+
+  // Session 52b: X / Cancel / Escape ask before a typed activity is thrown away.
+  const guard = useDiscardGuard({ open: isOpen, values: { form, pickedContactId, purpose }, onClose, disabled: saving });
 
   if (!isOpen) return null;
 
@@ -92,7 +96,7 @@ export default function LogActivityModal({ isOpen, onClose, onSaved, dealId, con
 
   return (
     <div className="fixed inset-0 z-[600] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto" {...guard.armProps}>
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <div className="flex items-center gap-3">
@@ -104,7 +108,7 @@ export default function LogActivityModal({ isOpen, onClose, onSaved, dealId, con
               {contactName && <p className="text-xs text-gray-400">{contactName}{visitDate ? ` · visit on ${visitDate}` : ""}</p>}
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100 text-gray-400">
+          <button type="button" onClick={guard.requestClose} aria-label="Close" className="p-2 rounded-lg hover:bg-gray-100 text-gray-400">
             <Icon name="X" size={16} />
           </button>
         </div>
@@ -211,7 +215,7 @@ export default function LogActivityModal({ isOpen, onClose, onSaved, dealId, con
 
         {/* Footer */}
         <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100">
-          <button onClick={onClose} className="px-4 py-2 text-sm text-gray-500 rounded-xl hover:bg-gray-100">Cancel</button>
+          <button type="button" onClick={guard.requestClose} className="px-4 py-2 text-sm text-gray-500 rounded-xl hover:bg-gray-100">Cancel</button>
           <button onClick={handleSave} disabled={saving}
             className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-xl hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2">
             <Icon name="Save" size={14} />
@@ -219,6 +223,7 @@ export default function LogActivityModal({ isOpen, onClose, onSaved, dealId, con
           </button>
         </div>
       </div>
+      {guard.dialog}
     </div>
   );
 }

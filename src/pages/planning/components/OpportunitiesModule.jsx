@@ -30,6 +30,7 @@ import { matchesGroup, fetchSubmissionPlanned, openPlanTotal } from 'utils/plann
 import { dealService } from 'services/supabaseService';
 import { useDuplicateGuard } from 'components/planDuplicates/DuplicateGuard';
 import { withDuplicateReason } from 'utils/planDuplicates';
+import useDiscardGuard from 'hooks/useDiscardGuard';
 
 const DIRECTOR_ROLES = ['director', 'head', 'admin'];
 const TEAM_ROLES     = ['manager', 'supervisor'];
@@ -210,6 +211,9 @@ export default function OpportunitiesModule({
   // Session 52a: a new item for a customer this owner already has open or
   // converted in that month is asked about (Cancel / Add anyway + reason).
   const duplicateGuard = useDuplicateGuard();
+  // Session 52b: the add / edit window does not close on an outside click;
+  // X / Cancel / Escape ask first when something was typed or changed.
+  const discardGuard = useDiscardGuard({ open: showModal, values: form, onClose: closeModal, disabled: saving });
   // Export customers (session 22): the form's division is locked to Export for
   // one, and the list tags them. Read on its own, so it degrades while the
   // migration is not applied.
@@ -910,13 +914,7 @@ export default function OpportunitiesModule({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill]);
 
-  // Close on ESC
-  useEffect(() => {
-    if (!showModal) return;
-    const onKey = (e) => { if (e.key === 'Escape') closeModal(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [showModal]);
+  // Escape: handled by discardGuard (asks first when something changed).
 
   const contactLabel = (c) =>
     c.company_name || `${c.first_name || ''} ${c.last_name || ''}`.trim() || 'Unnamed';
@@ -1421,16 +1419,17 @@ export default function OpportunitiesModule({
         <>
           <div
             className="fixed inset-0 z-[600] bg-black/40 backdrop-blur-sm"
-            onClick={closeModal}
+            data-testid="modal-backdrop"
           />
           <div className="fixed inset-0 z-[600] flex items-center justify-center p-4 pointer-events-none">
-            <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden pointer-events-auto">
+            <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden pointer-events-auto" {...discardGuard.armProps}>
               <div className="px-6 py-4 border-b border-border flex items-center justify-between flex-shrink-0">
                 <h2 className="text-base font-semibold text-foreground">
                   {editingOpp ? 'Edit Sales Plan Item' : 'Add to Current Sales Plan'}
                 </h2>
                 <button
-                  onClick={closeModal}
+                  type="button"
+                  onClick={discardGuard.requestClose}
                   className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-muted transition-colors"
                 >
                   <Icon name="X" size={16} className="text-muted-foreground" />
@@ -1598,7 +1597,8 @@ export default function OpportunitiesModule({
 
               <div className="px-6 py-4 border-t border-border flex gap-3 justify-end flex-shrink-0">
                 <button
-                  onClick={closeModal}
+                  type="button"
+                  onClick={discardGuard.requestClose}
                   className="px-4 py-2 text-sm border border-border rounded-xl text-muted-foreground hover:bg-muted transition-colors"
                 >
                   Cancel
@@ -1613,6 +1613,7 @@ export default function OpportunitiesModule({
               </div>
             </div>
           </div>
+          {discardGuard.dialog}
         </>
       )}
       {duplicateGuard.dialog}

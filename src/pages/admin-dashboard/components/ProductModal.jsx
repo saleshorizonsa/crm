@@ -7,6 +7,7 @@ import { Checkbox } from "components/ui/Checkbox";
 import { adminService } from "../../../services/supabaseService";
 import { useAuth } from "contexts/AuthContext";
 import { useMaterialGroups } from "../../../hooks/useMaterialGroups";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
 const ProductModal = ({ product, adminCompany, onClose, onSuccess, viewOnly = false }) => {
   const { company } = useAuth();
@@ -33,6 +34,8 @@ const ProductModal = ({ product, adminCompany, onClose, onSuccess, viewOnly = fa
   const [subgroups, setSubgroups] = useState([]);
   const [addingNewGroup, setAddingNewGroup] = useState(false);
   const [newGroupInput, setNewGroupInput] = useState("");
+  // Session 52b: X / Cancel / Escape ask before typed product data is thrown away.
+  const guard = useDiscardGuard({ values: { formData, newGroupInput }, onClose, disabled: loading });
 
 
   // Subgroups: from material_sub_groups table, with localStorage fallback
@@ -146,7 +149,7 @@ const ProductModal = ({ product, adminCompany, onClose, onSuccess, viewOnly = fa
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-background border border-border rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-background border border-border rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto" {...guard.armProps}>
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-border">
           <div className="flex items-center gap-2">
@@ -155,7 +158,7 @@ const ProductModal = ({ product, adminCompany, onClose, onSuccess, viewOnly = fa
               {viewOnly ? "Product Details" : product ? "Edit Product" : "Add New Product"}
             </h2>
           </div>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
+          <button onClick={guard.requestClose} className="text-muted-foreground hover:text-foreground">
             <Icon name="X" size={20} />
           </button>
         </div>
@@ -217,7 +220,8 @@ const ProductModal = ({ product, adminCompany, onClose, onSuccess, viewOnly = fa
                     onChange={(e) => setNewGroupInput(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") { e.preventDefault(); handleNewGroupConfirm(); }
-                      if (e.key === "Escape") setAddingNewGroup(false);
+                      // preventDefault: this Escape only cancels the new group, not the window.
+                      if (e.key === "Escape") { e.preventDefault(); setAddingNewGroup(false); }
                     }}
                     autoFocus
                     className="flex-1"
@@ -412,7 +416,7 @@ const ProductModal = ({ product, adminCompany, onClose, onSuccess, viewOnly = fa
           {/* Actions */}
           {viewOnly ? (
             <div className="flex gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={onClose} className="flex-1">
+              <Button type="button" variant="outline" onClick={guard.requestClose} className="flex-1">
                 Close
               </Button>
             </div>
@@ -421,7 +425,7 @@ const ProductModal = ({ product, adminCompany, onClose, onSuccess, viewOnly = fa
               <Button
                 type="button"
                 variant="outline"
-                onClick={onClose}
+                onClick={guard.requestClose}
                 className="flex-1"
                 disabled={loading}
               >
@@ -444,6 +448,7 @@ const ProductModal = ({ product, adminCompany, onClose, onSuccess, viewOnly = fa
           )}
         </form>
       </div>
+      {guard.dialog}
     </div>
   );
 };

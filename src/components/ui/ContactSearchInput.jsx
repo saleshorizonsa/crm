@@ -139,7 +139,9 @@ export default function ContactSearchInput({
           onChange={handleInput}
           onFocus={() => setOpen(true)}
           onKeyDown={(e) => {
-            if (e.key === "Escape") setOpen(false);
+            // Session 52b: an Escape that closes the suggestions is used up
+            // here, so it does not also close the window around the field.
+            if (e.key === "Escape") { if (open) e.preventDefault(); setOpen(false); }
             else if (e.key === "Enter" && open && results.length > 0) {
               e.preventDefault();
               handleSelect(results[0]);

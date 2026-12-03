@@ -11,6 +11,7 @@ import { StrategyDetailSection } from "../../../components/strategy/StrategyPane
 import { CustomerDivisionDetailSection } from "../../../components/customerDivision/CustomerDivision";
 import { useAuth } from "../../../contexts/AuthContext";
 import { customerCompanyId } from "utils/customerStrategy";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
 const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen }) => {
   // Customer's division (session 51a): the customer's own company, else the active one.
@@ -33,6 +34,8 @@ const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen }) => {
   const [contactActivitiesLoading, setContactActivitiesLoading] = useState(false);
   const [showLogActivityModal,     setShowLogActivityModal]     = useState(false);
   const [showActivitySection,      setShowActivitySection]      = useState(false);
+  // Session 52b: no close on an outside click; X / Cancel / Escape ask first.
+  const guard = useDiscardGuard({ open: isOpen, values: formData, onClose, disabled: isDeleting });
 
   useEffect(() => {
     if (contact) {
@@ -137,13 +140,14 @@ const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-500 overflow-y-auto" onClick={onClose}>
+    <div className="fixed inset-0 z-500 overflow-y-auto" data-testid="modal-backdrop">
       <div className="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
         <div className="fixed inset-0 transition-opacity bg-background/80 backdrop-blur-sm"></div>
 
         <div
           className="inline-block w-full max-w-2xl my-8 overflow-hidden text-left align-middle transition-all transform bg-card border border-border rounded-lg shadow-enterprise-lg max-h-[90vh]"
           onClick={(e) => e.stopPropagation()}
+          {...guard.armProps}
         >
           <form className="flex flex-col max-h-[90vh]" onSubmit={handleSubmit}>
             <div className="flex items-center justify-between p-6 border-b border-border flex-shrink-0">
@@ -153,7 +157,7 @@ const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen }) => {
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={onClose}
+                onClick={guard.requestClose}
                 type="button"
               >
                 <Icon name="X" size={20} />
@@ -340,7 +344,7 @@ const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen }) => {
               <div className="flex space-x-3">
                 <Button
                   variant="outline"
-                  onClick={onClose}
+                  onClick={guard.requestClose}
                   type="button"
                   disabled={isDeleting}
                 >
@@ -450,6 +454,7 @@ const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen }) => {
           )}
         </div>
       </div>
+      {guard.dialog}
     </div>
   );
 };

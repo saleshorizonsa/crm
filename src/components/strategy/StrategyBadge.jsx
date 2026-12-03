@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useLanguage } from "../../i18n";
 import { useAuth } from "../../contexts/AuthContext";
+import useDiscardGuard from "../../hooks/useDiscardGuard";
 import { strategyColour } from "utils/strategyColours";
 import {
   STRATEGIES, NOT_SET, strategyKey, strategyLabel, canSetStrategy, setCustomerStrategy, useCustomerStrategy,
@@ -104,6 +105,8 @@ export function SetStrategyDialog({ contactIds, current = null, currentNote = ""
   const [note, setNote] = useState(currentNote || "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  // Session 52b: no close on an outside click; Cancel / Escape ask first.
+  const guard = useDiscardGuard({ values: { choice, note }, onClose, disabled: busy });
   const many = (contactIds || []).length > 1;
 
   const save = async () => {
@@ -117,6 +120,7 @@ export function SetStrategyDialog({ contactIds, current = null, currentNote = ""
       return;
     }
     if (r.notChanged.length) {
+      guard.markSaved();
       setMessage(t("strategy.notChanged").replace("{n}", String(r.notChanged.length)));
       onSaved?.(r);
       return;
@@ -127,8 +131,8 @@ export function SetStrategyDialog({ contactIds, current = null, currentNote = ""
 
   return (
     <div className="fixed inset-0 z-[800] flex items-center justify-center p-4" data-testid="strategy-dialog" onClick={(e) => e.stopPropagation()}>
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative bg-white rounded-xl shadow-xl w-full max-w-sm p-5 space-y-3">
+      <div className="absolute inset-0 bg-black/40" data-testid="modal-backdrop" />
+      <div className="relative bg-white rounded-xl shadow-xl w-full max-w-sm p-5 space-y-3" {...guard.armProps}>
         <h3 className="text-base font-semibold text-gray-900">
           {current ? t("strategy.change") : t("strategy.set")}
           {many && <span className="ml-2 text-xs font-normal text-gray-500">{contactIds.length} {t("strategy.selected")}</span>}
@@ -156,10 +160,11 @@ export function SetStrategyDialog({ contactIds, current = null, currentNote = ""
         )}
         {message && <p className="text-xs text-red-600" data-testid="strategy-message">{message}</p>}
         <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="px-3 py-1.5 text-sm rounded-md border border-gray-300 text-gray-700">{t("strategy.cancel")}</button>
+          <button type="button" onClick={guard.requestClose} className="px-3 py-1.5 text-sm rounded-md border border-gray-300 text-gray-700">{t("strategy.cancel")}</button>
           <button type="button" onClick={save} disabled={busy} data-testid="strategy-save" className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white disabled:opacity-50">{t("strategy.save")}</button>
         </div>
       </div>
+      {guard.dialog}
     </div>
   );
 }
