@@ -2784,6 +2784,12 @@ export const translations = {
       openInDictionary: "Open in Dictionary",
       draft: "Draft — under review",
     },
+    unsaved: {
+      title: "Discard unsaved changes?",
+      body: "What you typed or changed in this window has not been saved.",
+      keep: "Keep editing",
+      discard: "Discard",
+    },
   },
 
   ar: {
@@ -5562,6 +5568,12 @@ export const translations = {
       related: "مصطلحات مرتبطة",
       openInDictionary: "فتح في القاموس",
       draft: "مسودة — قيد المراجعة",
+    },
+    unsaved: {
+      title: "تجاهل التغييرات غير المحفوظة؟",
+      body: "ما كتبته أو غيّرته في هذه النافذة لم يُحفظ بعد.",
+      keep: "متابعة التعديل",
+      discard: "تجاهل",
     },
   },
 };

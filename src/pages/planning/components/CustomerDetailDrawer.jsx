@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from 'lib/supabase';
 import { useAuth } from 'contexts/AuthContext';
 import Icon from 'components/AppIcon';
+import useDiscardGuard from 'hooks/useDiscardGuard';
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -96,6 +97,10 @@ export default function CustomerDetailDrawer({
     }
   }, [isOpen, customer, companyId, canAssign]);
 
+  // Session 52b: no close on an outside click; X / Cancel / Escape ask first
+  // when the owner or type was changed.
+  const guard = useDiscardGuard({ open: isOpen && !!customer, values: { selectedOwner, selectedType }, onClose, disabled: saving });
+
   if (!isOpen || !customer) return null;
 
   // -------------------------------------------------------------------------
@@ -153,12 +158,12 @@ export default function CustomerDetailDrawer({
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/30 z-40"
-        onClick={onClose}
+        data-testid="modal-backdrop"
         aria-hidden="true"
       />
 
       {/* Drawer panel */}
-      <div className="fixed right-0 top-0 bottom-0 w-96 bg-card shadow-2xl z-50 flex flex-col">
+      <div className="fixed right-0 top-0 bottom-0 w-96 bg-card shadow-2xl z-50 flex flex-col" {...guard.armProps}>
 
         {/* Header */}
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-border shrink-0">
@@ -171,7 +176,8 @@ export default function CustomerDetailDrawer({
             </div>
           </div>
           <button
-            onClick={onClose}
+            type="button"
+            onClick={guard.requestClose}
             className="shrink-0 p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             aria-label="Close drawer"
           >
@@ -327,7 +333,8 @@ export default function CustomerDetailDrawer({
         {canAssign && (
           <div className="shrink-0 px-5 py-4 border-t border-border flex items-center justify-end gap-3">
             <button
-              onClick={onClose}
+              type="button"
+              onClick={guard.requestClose}
               className="px-4 py-2 text-sm font-medium rounded-lg border border-border text-foreground hover:bg-muted transition-colors"
             >
               Cancel
@@ -364,6 +371,7 @@ export default function CustomerDetailDrawer({
           </div>
         )}
       </div>
+      {guard.dialog}
     </>
   );
 }

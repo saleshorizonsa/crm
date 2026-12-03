@@ -26,7 +26,7 @@ function ResultBanner({ result, onDismiss }) {
   );
 }
 
-export default function AdminAccountActions({ user, onNameChanged }) {
+export default function AdminAccountActions({ user, onNameChanged, onDirtyChange }) {
   const { userProfile } = useAuth();
 
   const [name, setName] = useState(user?.full_name || "");
@@ -43,6 +43,11 @@ export default function AdminAccountActions({ user, onNameChanged }) {
   useEffect(() => {
     setName(user?.full_name || "");
   }, [user?.id, user?.full_name]);
+
+  // Session 52b: tell the window when a name or password is typed but not saved,
+  // so closing it asks first.
+  const unsaved = name.trim().replace(/\s+/g, " ") !== (user?.full_name || "") || password !== "" || confirmPassword !== "";
+  useEffect(() => { onDirtyChange?.(unsaved); }, [unsaved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (userProfile?.role !== "admin" || !user) return null;
 

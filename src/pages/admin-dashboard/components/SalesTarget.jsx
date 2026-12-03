@@ -4,6 +4,7 @@ import Button from "../../../components/ui/Button";
 import Input from "../../../components/ui/Input";
 import Select from "../../../components/ui/Select";
 import { useLanguage } from "../../../i18n";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 import ProductTargetReport from "../../../components/ProductTargetReport";
 import SalesTargetTable from "../../../components/SalesTargetTable";
 import {
@@ -37,6 +38,8 @@ const SalesTarget = ({ userRole, currentUserId, companyId: propCompanyId }) => {
   const [targetGridView, setTargetGridView] = useState("value");
   const [editingTarget, setEditingTarget] = useState(null);
   const [showEditModal, setShowEditModal] = useState(false);
+  // Session 52b: X / Cancel / Escape ask before an edited target is thrown away.
+  const editGuard = useDiscardGuard({ open: showEditModal && !!editingTarget, values: editingTarget, onClose: () => setShowEditModal(false) });
 
   useEffect(() => {
     if (!propCompanyId) loadCompanies();
@@ -476,13 +479,13 @@ const SalesTarget = ({ userRole, currentUserId, companyId: propCompanyId }) => {
       {/* Edit Modal */}
       {showEditModal && editingTarget && (
         <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card border border-border rounded-lg shadow-lg w-full max-w-md">
+          <div className="bg-card border border-border rounded-lg shadow-lg w-full max-w-md" {...editGuard.armProps}>
             <div className="flex items-center justify-between p-6 border-b border-border">
               <h3 className="text-lg font-semibold text-card-foreground">
                 {t("adminSalesTarget.editTitle")}
               </h3>
               <button
-                onClick={() => setShowEditModal(false)}
+                onClick={editGuard.requestClose}
                 className="text-muted-foreground hover:text-card-foreground"
               >
                 <Icon name="X" size={20} />
@@ -545,7 +548,7 @@ const SalesTarget = ({ userRole, currentUserId, companyId: propCompanyId }) => {
               <div className="flex gap-3">
                 <Button
                   variant="outline"
-                  onClick={() => setShowEditModal(false)}
+                  onClick={editGuard.requestClose}
                 >
                   Cancel
                 </Button>
@@ -553,6 +556,7 @@ const SalesTarget = ({ userRole, currentUserId, companyId: propCompanyId }) => {
               </div>
             </div>
           </div>
+          {editGuard.dialog}
         </div>
       )}
     </div>

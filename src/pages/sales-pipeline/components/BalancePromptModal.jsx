@@ -6,6 +6,7 @@
 import React, { useState } from "react";
 import Icon from "../../../components/AppIcon";
 import { BALANCE_CHOICE, balanceMonths } from "../../../utils/invoiceBalance";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
 const SAR = (n) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(Number(n) || 0);
 
@@ -20,16 +21,20 @@ export default function BalancePromptModal({ deal, balance, saving = false, erro
   const months = balanceMonths(now);
   const [monthKey, setMonthKey] = useState("current");
   const month = months.find((m) => m.key === monthKey) || months[0];
+  // Session 52b: an outside click no longer answers "Decide later"; it and
+  // Escape ask first when the choice or month was changed.
+  const guard = useDiscardGuard({ values: { choice, monthKey }, onClose: onCancel, disabled: saving });
 
   return (
     <>
-      <div className="fixed inset-0 z-[710] bg-black/40 backdrop-blur-sm" onClick={saving ? undefined : onCancel} />
+      <div className="fixed inset-0 z-[710] bg-black/40 backdrop-blur-sm" data-testid="modal-backdrop" />
       <div className="fixed inset-0 z-[710] flex items-center justify-center p-4 pointer-events-none">
         <div
           role="dialog"
           aria-label="Unbilled balance"
           data-testid="balance-prompt"
           className="bg-card rounded-2xl shadow-2xl w-full max-w-md overflow-hidden pointer-events-auto border border-border"
+          {...guard.armProps}
         >
           <div className="px-6 py-4 border-b border-border bg-amber-50">
             <h2 className="text-base font-semibold flex items-center gap-2 text-amber-800">
@@ -96,7 +101,8 @@ export default function BalancePromptModal({ deal, balance, saving = false, erro
 
           <div className="px-6 py-4 border-t border-border flex gap-3 justify-end">
             <button
-              onClick={onCancel}
+              type="button"
+              onClick={guard.requestClose}
               disabled={saving}
               className="px-4 py-2 text-sm border border-border rounded-xl text-muted-foreground hover:bg-muted transition-colors disabled:opacity-50"
             >
@@ -114,6 +120,7 @@ export default function BalancePromptModal({ deal, balance, saving = false, erro
           </div>
         </div>
       </div>
+      {guard.dialog}
     </>
   );
 }

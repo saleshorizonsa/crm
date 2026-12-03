@@ -6,6 +6,7 @@ import ContactSearchInput from "../../../components/ui/ContactSearchInput";
 import { useAuth } from "../../../contexts/AuthContext";
 import { userService } from "../../../services/supabaseService";
 import { useLanguage } from "../../../i18n";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
 const TaskDetailModal = ({
   task,
@@ -201,11 +202,14 @@ const TaskDetailModal = ({
     }
   };
 
+  // Session 52b: X / Cancel / Escape ask before a typed task is thrown away.
+  const guard = useDiscardGuard({ open: isOpen, values: formData, onClose, disabled: isSubmitting });
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-card border border-border rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-card border border-border rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto" {...guard.armProps}>
         {/* Modal Header */}
         <div className="flex items-center justify-between p-6 border-b border-border sticky top-0 bg-card z-10">
           <h2 className="text-xl font-semibold text-card-foreground flex items-center space-x-2">
@@ -213,7 +217,9 @@ const TaskDetailModal = ({
             <span>{task ? t("tasks.editTask") : t("tasks.createNewTask")}</span>
           </h2>
           <button
-            onClick={onClose}
+            type="button"
+            onClick={guard.requestClose}
+            aria-label="Close"
             className="text-muted-foreground hover:text-foreground transition-colors"
           >
             <Icon name="X" size={24} />
@@ -417,7 +423,7 @@ const TaskDetailModal = ({
             <Button
               type="button"
               variant="outline"
-              onClick={onClose}
+              onClick={guard.requestClose}
               disabled={isSubmitting}
             >
               {t("common.cancel")}
@@ -438,6 +444,7 @@ const TaskDetailModal = ({
           </div>
         </form>
       </div>
+      {guard.dialog}
     </div>
   );
 };

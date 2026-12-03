@@ -4,6 +4,7 @@ import Icon from "../../../components/AppIcon";
 import Button from "../../../components/ui/Button";
 import Input from "../../../components/ui/Input";
 import { leadService } from "../../../services/leadService";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
 const REGIONS = [
   "riyadh","jeddah","dammam","khobar","makkah","madinah",
@@ -155,6 +156,10 @@ const LeadDetailModal = ({
     }
   }, [tab, lead?.id]);
 
+  // Session 52b: typed data is never lost to an outside click; X / Cancel /
+  // Escape ask first when something changed.
+  const guard = useDiscardGuard({ open: isOpen, values: form, onClose });
+
   if (!isOpen) return null;
 
   const isConverted = lead?.status === "converted";
@@ -305,8 +310,8 @@ const LeadDetailModal = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+      <div className="absolute inset-0 bg-black/50" data-testid="modal-backdrop" />
+      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col" {...guard.armProps}>
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 flex-shrink-0">
@@ -318,7 +323,7 @@ const LeadDetailModal = ({
               <p className="text-xs text-gray-500 mt-0.5">{lead.company_name}</p>
             )}
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 rounded-md">
+          <button type="button" onClick={guard.requestClose} aria-label="Close" className="text-gray-400 hover:text-gray-600 p-1 rounded-md">
             <Icon name="X" size={18} />
           </button>
         </div>
@@ -717,7 +722,7 @@ const LeadDetailModal = ({
                   Converted to contact
                 </span>
               )}
-              <Button variant="outline" type="button" onClick={onClose} size="sm">
+              <Button variant="outline" type="button" onClick={guard.requestClose} size="sm">
                 {isConverted ? "Close" : "Cancel"}
               </Button>
               {!isConverted && tab !== "timeline" && tab !== "history" && (
@@ -731,6 +736,7 @@ const LeadDetailModal = ({
           </div>
         </form>
       </div>
+      {guard.dialog}
     </div>
   );
 };

@@ -3,6 +3,7 @@ import Icon from "../../../components/AppIcon";
 import Button from "../../../components/ui/Button";
 import { dealService } from "../../../services/supabaseService";
 import { useAuth } from "../../../contexts/AuthContext";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
 // Hardcoded fallback used when the DB table doesn't exist yet
 const FALLBACK_REASONS = [
@@ -80,13 +81,16 @@ const LostReasonModal = ({ isOpen, deal, onConfirm, onCancel }) => {
     setLoading(false);
   };
 
+  // Session 52b: X / Cancel / Escape ask before a chosen reason is thrown away.
+  const guard = useDiscardGuard({ open: isOpen, values: { selectedCode, notes }, onClose: onCancel, disabled: loading });
+
   if (!isOpen) return null;
 
   const categoryKeys = CATEGORY_ORDER.filter((c) => grouped[c]);
 
   return (
     <div className="fixed inset-0 bg-black/50 z-[400] flex items-center justify-center p-4">
-      <div className="bg-background border border-border rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col">
+      <div className="bg-background border border-border rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col" {...guard.armProps}>
 
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-border flex-shrink-0">
@@ -103,7 +107,7 @@ const LostReasonModal = ({ isOpen, deal, onConfirm, onCancel }) => {
               )}
             </div>
           </div>
-          <button onClick={onCancel} className="text-muted-foreground hover:text-foreground">
+          <button type="button" onClick={guard.requestClose} aria-label="Close" className="text-muted-foreground hover:text-foreground">
             <Icon name="X" size={18} />
           </button>
         </div>
@@ -186,7 +190,7 @@ const LostReasonModal = ({ isOpen, deal, onConfirm, onCancel }) => {
 
         {/* Footer */}
         <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-border flex-shrink-0">
-          <Button variant="outline" onClick={onCancel} disabled={loading}>
+          <Button variant="outline" onClick={guard.requestClose} disabled={loading}>
             Cancel
           </Button>
           <Button
@@ -200,6 +204,7 @@ const LostReasonModal = ({ isOpen, deal, onConfirm, onCancel }) => {
           </Button>
         </div>
       </div>
+      {guard.dialog}
     </div>
   );
 };

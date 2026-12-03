@@ -4,6 +4,7 @@ import Input from "../../../components/ui/Input";
 import Select from "../../../components/ui/Select";
 import { Checkbox } from "../../../components/ui/Checkbox";
 import Icon from "../../../components/AppIcon";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
 const UserModal = ({ isOpen, onClose, onSave, user, mode, currentUser }) => {
   const [formData, setFormData] = useState({
@@ -130,11 +131,14 @@ const UserModal = ({ isOpen, onClose, onSave, user, mode, currentUser }) => {
       : []),
   ];
 
+  // Session 52b: X / Cancel / Escape ask before typed user details are thrown away.
+  const guard = useDiscardGuard({ open: isOpen, values: formData, onClose, disabled: isLoading });
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-card border border-border rounded-lg shadow-lg max-w-md w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-card border border-border rounded-lg shadow-lg max-w-md w-full max-h-[90vh] overflow-y-auto" {...guard.armProps}>
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-border">
           <div className="flex items-center space-x-2">
@@ -154,7 +158,7 @@ const UserModal = ({ isOpen, onClose, onSave, user, mode, currentUser }) => {
             </h2>
           </div>
 
-          <Button variant="ghost" size="sm" onClick={onClose} iconName="X" />
+          <Button type="button" variant="ghost" size="sm" onClick={guard.requestClose} iconName="X" aria-label="Close" />
         </div>
 
         {/* Content */}
@@ -277,7 +281,7 @@ const UserModal = ({ isOpen, onClose, onSave, user, mode, currentUser }) => {
               <Button
                 type="button"
                 variant="ghost"
-                onClick={onClose}
+                onClick={guard.requestClose}
                 disabled={isLoading}
               >
                 Cancel
@@ -307,13 +311,14 @@ const UserModal = ({ isOpen, onClose, onSave, user, mode, currentUser }) => {
           {/* Close button for view mode */}
           {mode === "view" && (
             <div className="flex items-center justify-end pt-4">
-              <Button type="button" onClick={onClose}>
+              <Button type="button" onClick={guard.requestClose}>
                 Close
               </Button>
             </div>
           )}
         </form>
       </div>
+      {guard.dialog}
     </div>
   );
 };

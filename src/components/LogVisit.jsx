@@ -6,6 +6,7 @@ import LogActivityModal from "components/LogActivityModal";
 import { riyadhToday } from "utils/visits";
 import { useCustomerStrategies, strategySuffix } from "utils/customerStrategy";
 import { ContactStrategyDot } from "components/strategy/StrategyBadge";
+import useDiscardGuard from "hooks/useDiscardGuard";
 
 /**
  * LOG VISIT — pick the customer and the day, then the existing form saves it.
@@ -93,6 +94,9 @@ export default function LogVisit({
   const { map: strategyMap } = useCustomerStrategies(list.map((c) => c.id));
 
   const reset = () => { setOpen(false); setForm(null); setContactId(""); setQuery(""); setDate(riyadhToday()); setContacts(null); };
+  // Session 52b: the picker step asks before X / Cancel / Escape drop a chosen
+  // customer or date (the search text alone is not asked about).
+  const guard = useDiscardGuard({ open: open && !form, values: { contactId, date }, onClose: reset });
 
   return (
     <>
@@ -108,10 +112,10 @@ export default function LogVisit({
 
       {open && !form && (
         <div className="fixed inset-0 z-[600] flex items-center justify-center bg-black/40 p-4" data-testid="log-visit-picker">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto" {...guard.armProps}>
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
               <h2 className="text-base font-semibold text-gray-900">Log a visit</h2>
-              <button type="button" onClick={reset} aria-label="Close" className="p-2 rounded-lg hover:bg-gray-100 text-gray-400">
+              <button type="button" onClick={guard.requestClose} aria-label="Close" className="p-2 rounded-lg hover:bg-gray-100 text-gray-400">
                 <Icon name="X" size={16} />
               </button>
             </div>
@@ -163,7 +167,7 @@ export default function LogVisit({
               <p className="text-[11px] text-gray-500">Next you add the outcome and next action. Nothing is saved until you press Save there.</p>
             </div>
             <div className="flex justify-end gap-2 px-5 py-4 border-t border-gray-100">
-              <button type="button" onClick={reset} className="text-sm px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50">Cancel</button>
+              <button type="button" onClick={guard.requestClose} className="text-sm px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50">Cancel</button>
               <button
                 type="button"
                 data-testid="log-visit-continue"
@@ -175,6 +179,7 @@ export default function LogVisit({
               </button>
             </div>
           </div>
+          {guard.dialog}
         </div>
       )}
 

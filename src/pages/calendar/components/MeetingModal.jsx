@@ -4,6 +4,7 @@ import Button from "../../../components/ui/Button";
 import Input from "../../../components/ui/Input";
 import ContactSearchInput from "../../../components/ui/ContactSearchInput";
 import { useLanguage } from "../../../i18n";
+import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
 const TYPE_KEYS = [
   { value: "meeting",  labelKey: "calendar.typeMeeting",  icon: "Users"      },
@@ -114,6 +115,9 @@ const MeetingModal = ({
     setConfirmDel(false);
   }, [meeting, isOpen, prefillDealId, prefillContactId, prefillDate]);
 
+  // Session 52b: no close on an outside click; X / Cancel / Escape ask first.
+  const guard = useDiscardGuard({ open: isOpen, values: { form, attendeeIds }, onClose });
+
   if (!isOpen) return null;
 
   const set = (key, value) => setForm((p) => ({ ...p, [key]: value }));
@@ -168,15 +172,15 @@ const MeetingModal = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+      <div className="absolute inset-0 bg-black/50" data-testid="modal-backdrop" />
+      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col" {...guard.armProps}>
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 flex-shrink-0">
           <h2 className="text-lg font-semibold text-gray-900">
             {meeting ? t("calendarPage.editMeeting") : t("calendarPage.scheduleMeeting")}
           </h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 rounded-md">
+          <button type="button" onClick={guard.requestClose} aria-label="Close" className="text-gray-400 hover:text-gray-600 p-1 rounded-md">
             <Icon name="X" size={18} />
           </button>
         </div>
@@ -398,7 +402,7 @@ const MeetingModal = ({
               )}
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="outline" type="button" onClick={onClose} size="sm">{t("common.cancel")}</Button>
+              <Button variant="outline" type="button" onClick={guard.requestClose} size="sm">{t("common.cancel")}</Button>
               <Button type="submit" size="sm" disabled={isSaving} className="gap-1.5">
                 {isSaving
                   ? <><Icon name="Loader2" size={13} className="animate-spin" />{t("common.saving")}</>
@@ -408,6 +412,7 @@ const MeetingModal = ({
           </div>
         </form>
       </div>
+      {guard.dialog}
     </div>
   );
 };
