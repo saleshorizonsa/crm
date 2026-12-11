@@ -195,11 +195,11 @@ export const companyService = {
   async getSalesData(companyId, periodType = "monthly") {
     try {
       // Get deals data and generate sales chart data
-      const { data: deals, error } = await supabase
-        ?.from("deals")
-        ?.select("stage, amount, created_at, closed_at")
-        ?.eq("company_id", companyId)
-        ?.order("created_at");
+      const { data: deals, error } = await fetchAllRows(() => supabase
+        .from("deals")
+        .select("stage, amount, created_at, closed_at", { count: "exact" })
+        .eq("company_id", companyId)
+        .order("created_at"));
 
       if (error) return { data: [], error };
 
@@ -319,12 +319,12 @@ export const companyService = {
   async getTeamMetrics(companyId, userIds = []) {
     try {
       const results = await Promise.all([
-        // Team deals
-        supabase
+        // Team deals (paged, G6)
+        fetchAllRows(() => supabase
           .from("deals")
-          .select("amount, final_amount, stage")
+          .select("amount, final_amount, stage", { count: "exact" })
           .eq("company_id", companyId)
-          .in("owner_id", userIds),
+          .in("owner_id", userIds)),
         // Team contacts
         supabase
           .from("contacts")
@@ -371,12 +371,12 @@ export const companyService = {
   // Get team sales data for chart
   async getTeamSalesData(companyId, userIds = []) {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await fetchAllRows(() => supabase
         .from("deals")
-        .select("amount, created_at, stage")
+        .select("amount, created_at, stage", { count: "exact" })
         .eq("company_id", companyId)
         .in("owner_id", userIds)
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: true }));
 
       if (error) return { data: [], error };
 
@@ -738,6 +738,9 @@ export const dealService = {
   // Get all deals for a company
   async getDeals(companyId, filters = {}, userId = null) {
     try {
+      // Paged (G6): every deal in the company, which passes the 1,000 rows
+      // one request returns.
+      const { data, error } = await fetchAllRows(() => {
       let query = supabase
         .from("deals")
         .select(
@@ -750,6 +753,7 @@ export const dealService = {
             product:products!product_id(id, material, description, material_group, base_unit_of_measure, unit_price)
           )
         `,
+          { count: "exact" },
         )
         .order("created_at", { ascending: false });
 
@@ -784,7 +788,8 @@ export const dealService = {
         query = query.or(`and(${wonCond}),and(${otherCond})`);
       }
 
-      const { data, error } = await query;
+      return query;
+      });
 
       if (error) throw error;
       return { data, error: null };
@@ -1285,7 +1290,7 @@ export const dealService = {
   // Get team deals for specific users
   async getTeamDeals(companyId, userIds = []) {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await fetchAllRows(() => supabase
         .from("deals")
         .select(
           `
@@ -1297,10 +1302,11 @@ export const dealService = {
             product:products!product_id(id, material, description, material_group, base_unit_of_measure, unit_price)
           )
         `,
+          { count: "exact" },
         )
         .eq("company_id", companyId)
         .in("owner_id", userIds)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false }));
 
       return { data: data || [], error };
     } catch (error) {
@@ -1503,12 +1509,12 @@ export const dealService = {
           .is("deal_id", null),
         // Every invoiced deal in the company, because the ambiguity check needs
         // to see the OTHER deals that might carry the same number.
-        supabase
+        fetchAllRows(() => supabase
           .from("deals")
-          .select("id, invoice_number")
+          .select("id, invoice_number", { count: "exact" })
           .eq("company_id", companyId)
           .eq("stage", "won")
-          .eq("is_invoiced", true),
+          .eq("is_invoiced", true)),
       ]);
       if (rErr) return { data: null, error: rErr };
       if (dErr) return { data: null, error: dErr };
@@ -4297,12 +4303,12 @@ function monthsSpanned(dateFrom, dateTo) {
 /** Won-but-uninvoiced total for a scope — a status, so never windowed. */
 async function wonNotInvoicedFor({ companyId, ownerIds }) {
   if (!companyId || !ownerIds?.length) return { count: 0, total: 0 };
-  const { data, error } = await supabase
+  const { data, error } = await fetchAllRows(() => supabase
     .from('deals')
-    .select('id, owner_id, stage, is_invoiced, amount, final_amount, closed_at, stage_changed_at, created_at')
+    .select('id, owner_id, stage, is_invoiced, amount, final_amount, closed_at, stage_changed_at, created_at', { count: 'exact' })
     .eq('company_id', companyId)
     .eq('stage', 'won')
-    .in('owner_id', ownerIds);
+    .in('owner_id', ownerIds));
   if (error) {
     console.error('wonNotInvoicedFor:', error);
     return { count: 0, total: 0 };
@@ -6127,12 +6133,16 @@ export const forecastService = {
       }
 
       // ── 2. Build deals query ───────────────────────────────────────────
+      // A factory, paged by fetchAllRows (G6): with no period set this is every
+      // non-lost deal, which passes the 1,000 rows one request returns.
+      const buildDealsQuery = () => {
       let dealsQuery = supabase
         .from("deals")
         .select(
           `id, title, stage, amount, final_amount, is_invoiced, invoice_date, expected_close_date, closed_at, owner_id, company_id,
            contact:contacts!contact_id(id, first_name, last_name, company_name),
            owner:users!owner_id(id, full_name)`,
+          { count: "exact" },
         )
         .neq("stage", "lost");
 
@@ -6157,8 +6167,10 @@ export const forecastService = {
 
       if (companyId) dealsQuery = dealsQuery.eq("company_id", companyId);
       if (ownerIds)  dealsQuery = dealsQuery.in("owner_id", ownerIds);
+      return dealsQuery;
+      };
 
-      const { data: deals, error: dealsError } = await dealsQuery;
+      const { data: deals, error: dealsError } = await fetchAllRows(buildDealsQuery);
       if (dealsError) throw dealsError;
 
       // ── 2b. How many deals were LOST in the same scope and window ──────────

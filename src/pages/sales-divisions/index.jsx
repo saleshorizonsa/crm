@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Term, { AutoTerm } from "components/dictionary/Term";
 import { supabase } from "lib/supabase";
+import { fetchAllRows } from "utils/fetchAllRows";
 import { useAuth } from "contexts/AuthContext";
 import Header from "components/ui/Header";
 import { monthBounds, nextMonthBounds, fetchConversionBaseOrDeals } from "utils/planningCalculations";
@@ -378,14 +379,16 @@ export default function SalesDivisions() {
       // ── PHASE 2: the figures, every one filtered to the scope ────────────
       const [dealsRes, targetsRes, deals3mRes, oppsRes, futureRes, flagsRes, escalationsRes, returnsRes] =
         await Promise.all([
-          supabase
+          // Paged (G6): past the 1,000 rows one request returns.
+          fetchAllRows(() => supabase
             .from("deals")
             .select(
-              "id, title, stage, amount, final_amount, is_invoiced, invoice_date, owner_id, division_id, forecast_amount, expected_close_date, stage_changed_at, created_at, contacts!contact_id(first_name, last_name, company_name)"
+              "id, title, stage, amount, final_amount, is_invoiced, invoice_date, owner_id, division_id, forecast_amount, expected_close_date, stage_changed_at, created_at, contacts!contact_id(first_name, last_name, company_name)",
+              { count: "exact" },
             )
             .eq("company_id", company.id)
             .in("owner_id", scopeIds)
-            .not("stage", "eq", "lost"),
+            .not("stage", "eq", "lost")),
           // division_id, or every target row falls back to its assignee's PRIMARY
           // division and Kamal's 1,550,000 total_value row lands on Export
           // instead of PVC Compound. The divisions would still SUM to the

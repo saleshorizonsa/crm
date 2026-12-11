@@ -21,6 +21,7 @@
 // arithmetic on top is local.
 // ─────────────────────────────────────────────────────────────────────────────
 import { supabase } from 'lib/supabase';
+import { fetchAllRows } from 'utils/fetchAllRows';
 import {
   fetchContributors,
   fetchMonthlyTargets,
@@ -76,14 +77,16 @@ export const matchesGroup = (rowGroup, selected) =>
  */
 export async function fetchProductGroups({ companyId, ownerIds = null }) {
   if (!companyId) return [];
-  let q = supabase
-    .from('opportunities')
-    .select('material_group, owner_id')
-    .eq('company_id', companyId)
-    .not('material_group', 'is', null);
-  if (Array.isArray(ownerIds) && ownerIds.length) q = q.in('owner_id', ownerIds);
-
-  const { data, error } = await q;
+  // Paged (G6): every plan item with a group, past the 1,000 rows one request returns.
+  const { data, error } = await fetchAllRows(() => {
+    let q = supabase
+      .from('opportunities')
+      .select('material_group, owner_id', { count: 'exact' })
+      .eq('company_id', companyId)
+      .not('material_group', 'is', null);
+    if (Array.isArray(ownerIds) && ownerIds.length) q = q.in('owner_id', ownerIds);
+    return q;
+  });
   if (error) { console.error('fetchProductGroups:', error); return []; }
 
   const buckets = new Map();

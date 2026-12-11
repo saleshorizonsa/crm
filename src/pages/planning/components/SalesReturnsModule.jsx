@@ -2,6 +2,7 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import Icon from 'components/AppIcon';
 import { supabase } from 'lib/supabase';
+import { fetchAllRows } from 'utils/fetchAllRows';
 import { useAuth } from 'contexts/AuthContext';
 import {
   mapHeaders, missingRequired, buildReturnRows, groupByDeal,
@@ -111,12 +112,13 @@ export default function SalesReturnsModule({ adminCompany }) {
 
         // Every invoiced deal in the company, so a return can be matched to an
         // invoice from any month — a credit note usually credits an older one.
-        const { data: deals, error: dErr } = await supabase
+        // Paged (G6): past the 1,000 rows one request returns.
+        const { data: deals, error: dErr } = await fetchAllRows(() => supabase
           .from('deals')
-          .select('id, title, invoice_number, owner_id, contact_id, amount, final_amount, invoice_date, contacts!contact_id(first_name, last_name, company_name)')
+          .select('id, title, invoice_number, owner_id, contact_id, amount, final_amount, invoice_date, contacts!contact_id(first_name, last_name, company_name)', { count: 'exact' })
           .eq('company_id', company.id)
           .eq('stage', 'won')
-          .eq('is_invoiced', true);
+          .eq('is_invoiced', true));
         if (dErr) { setError(`Could not load invoices to match against: ${dErr.message}`); return; }
 
         const built = buildReturnRows({ rows: json.slice(1), headerMap, deals: deals || [], XLSX });

@@ -255,10 +255,10 @@ async function loadBundle({ companyId, start, end, year }) {
   const next = nextMonthBounds(end);
 
   const results = await Promise.all([
-    // The Coverage Console's deal read, column for column.
-    supabase.from('deals')
-      .select('id, title, stage, amount, final_amount, is_invoiced, invoice_date, expected_close_date, owner_id, division_id, forecast_amount, forecast_probability, contact_id, stage_changed_at, closed_at, created_at, invoice_number')
-      .eq('company_id', companyId).not('stage', 'eq', 'lost'),
+    // The Coverage Console's deal read, column for column — paged like it (G6).
+    fetchAllRows(() => supabase.from('deals')
+      .select('id, title, stage, amount, final_amount, is_invoiced, invoice_date, expected_close_date, owner_id, division_id, forecast_amount, forecast_probability, contact_id, stage_changed_at, closed_at, created_at, invoice_number', { count: 'exact' })
+      .eq('company_id', companyId).not('stage', 'eq', 'lost')),
     // EVERY user, not just the active ones (CEO decision 2026-10-07): the
     // bundle feeds the company-level Coverage Console and Insights figures,
     // which are company totals and now include people who have left. Screens

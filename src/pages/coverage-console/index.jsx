@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { stageLabel } from "utils/stageLabels";
 import { supabase } from "lib/supabase";
+import { fetchAllRows } from "utils/fetchAllRows";
 import { useAuth } from "contexts/AuthContext";
 import Header from "components/ui/Header";
 // The shared rail. This file owned the original; sales-divisions carried a
@@ -170,14 +171,15 @@ export default function CoverageConsole() {
         { data: escalations },
         { data: returnRows },
       ] = await Promise.all([
-        // All deals — not lost
-        supabase
+        // All deals — not lost. Paged (G6): past the 1,000 rows one request returns.
+        fetchAllRows(() => supabase
           .from("deals")
           .select(
-            "id, title, stage, amount, final_amount, is_invoiced, invoice_date, expected_close_date, owner_id, forecast_amount, forecast_probability, contact_id, stage_changed_at, created_at, invoice_number, lost_reason, contacts!contact_id(first_name, last_name, company_name)"
+            "id, title, stage, amount, final_amount, is_invoiced, invoice_date, expected_close_date, owner_id, forecast_amount, forecast_probability, contact_id, stage_changed_at, created_at, invoice_number, lost_reason, contacts!contact_id(first_name, last_name, company_name)",
+            { count: "exact" },
           )
           .eq("company_id", company.id)
-          .not("stage", "eq", "lost"),
+          .not("stage", "eq", "lost")),
 
         // EVERY user, not only the active ones: the company totals have to
         // include people who have left (CEO decision 2026-10-07) or this screen

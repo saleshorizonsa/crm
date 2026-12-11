@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase";
 import { STAGE_LABELS } from "./stageLabels";
+import { fetchAllRows } from "./fetchAllRows";
 
 export const DEFAULT_STAGE_WEIGHTS = {
   lead:          0.10,
@@ -37,16 +38,19 @@ export async function calculateHistoricalWinRates(companyId, lookbackDays = 90) 
   const sinceISO = since.toISOString();
 
   const [historyResult, dealsResult] = await Promise.all([
-    supabase
+    // Paged (G6): ~390 stage moves a month, so a 90-day window passes the
+    // 1,000 rows one request returns.
+    fetchAllRows(() => supabase
       .from("deal_stage_history")
-      .select("deal_id, stage")
+      .select("deal_id, stage", { count: "exact" })
       .eq("company_id", companyId)
-      .gte("entered_at", sinceISO),
-    supabase
+      .gte("entered_at", sinceISO)),
+    // Paged (G6): every closed deal, past the 1,000 rows one request returns.
+    fetchAllRows(() => supabase
       .from("deals")
-      .select("id, stage")
+      .select("id, stage", { count: "exact" })
       .eq("company_id", companyId)
-      .in("stage", ["won", "lost"]),
+      .in("stage", ["won", "lost"])),
   ]);
 
   if (historyResult.error || dealsResult.error) {
