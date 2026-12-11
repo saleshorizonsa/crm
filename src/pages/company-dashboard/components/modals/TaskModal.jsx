@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { supabase } from "../../../../lib/supabase";
+import { fetchAllRows } from "../../../../utils/fetchAllRows";
 import Button from "../../../../components/ui/Button";
 import Input from "../../../../components/ui/Input";
 import Select from "../../../../components/ui/Select";
@@ -55,10 +56,11 @@ const TaskModal = ({ isOpen, onClose, onSubmit }) => {
             .from("contacts")
             .select("id, first_name, last_name")
             .eq("company_id", company.id),
-          supabase
+          // Paged (G6): every deal in the company for the picker.
+          fetchAllRows(() => supabase
             .from("deals")
-            .select("id, title")
-            .eq("company_id", company.id),
+            .select("id, title", { count: "exact" })
+            .eq("company_id", company.id)),
           supabase
             .from("users")
             .select("id, full_name")

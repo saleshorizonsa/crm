@@ -21,6 +21,7 @@ import Button from "../../../components/ui/Button";
 import { useCurrency } from "../../../contexts/CurrencyContext";
 import { useAuth } from "../../../contexts/AuthContext";
 import { supabase } from "../../../lib/supabase";
+import { fetchAllRows } from "../../../utils/fetchAllRows";
 import FunnelChart from "./FunnelChart";
 import { useLanguage } from "../../../i18n";
 import { stageLabel } from "utils/stageLabels";
@@ -86,11 +87,12 @@ const PipelineAnalytics = ({
     if (!company?.id) return;
     let cancelled = false;
     (async () => {
-      const { data: opps } = await supabase
+      // Paged (G6): every linked plan item, past the 1,000 rows one request returns.
+      const { data: opps } = await fetchAllRows(() => supabase
         .from('opportunities')
-        .select('deal_id, expected_month')
+        .select('deal_id, expected_month', { count: 'exact' })
         .eq('company_id', company.id)
-        .not('deal_id', 'is', null);
+        .not('deal_id', 'is', null));
       if (!cancelled) setLinkedOpps(opps || []);
 
       // 42P01 until migrations/add_deal_close_date_changes.sql is applied: the

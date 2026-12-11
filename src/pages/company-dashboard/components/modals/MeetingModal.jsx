@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { supabase } from "../../../../lib/supabase";
+import { fetchAllRows } from "../../../../utils/fetchAllRows";
 import Button from "../../../../components/ui/Button";
 import Input from "../../../../components/ui/Input";
 import Select from "../../../../components/ui/Select";
@@ -53,10 +54,11 @@ const MeetingModal = ({ isOpen, onClose, onSubmit }) => {
         setContacts(contactsData || []);
 
         // Load deals
-        const { data: dealsData } = await supabase
+        // Paged (G6): every deal in the company for the picker.
+        const { data: dealsData } = await fetchAllRows(() => supabase
           .from("deals")
-          .select("id, title")
-          .eq("company_id", company.id);
+          .select("id, title", { count: "exact" })
+          .eq("company_id", company.id));
         setDeals(dealsData || []);
 
         // Load users (team members)

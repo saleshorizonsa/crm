@@ -18,7 +18,25 @@
 
 export const PAGE_SIZE = 1000;
 
+// TEMPORARY TEST SWITCH (G6, 2026-12-11) — remove before merging.
+// Every list is still under 1,000 rows, so a Preview looks the same whether
+// paging works or not. Running this in the browser console:
+//   localStorage.setItem('debug_page_size', '50'); location.reload();
+// makes every fetchAllRows call load 50 rows at a time, so the pages really
+// are stitched together; the figures must then match Production exactly.
+// localStorage.removeItem('debug_page_size') turns it off. Affects only the
+// browser it is set in.
+function debugPageSize() {
+  try {
+    const n = Number(globalThis.localStorage?.getItem('debug_page_size'));
+    return Number.isInteger(n) && n > 0 && n < PAGE_SIZE ? n : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 export async function fetchAllRows(makeQuery, { pageSize = PAGE_SIZE, tiebreak = 'id' } = {}) {
+  pageSize = debugPageSize() ?? pageSize;
   const rows = [];
   let total = null;
   for (let from = 0; ; ) {

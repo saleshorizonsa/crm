@@ -5,6 +5,7 @@ import {
   fetchReturns,
 } from '../utils/planningCalculations';
 import { fetchAchieverIds } from '../utils/achieverScope';
+import { fetchAllRows } from '../utils/fetchAllRows';
 
 const DEAL_SELECT = `
   id, title, amount, final_amount, is_invoiced, invoice_date, stage_changed_at,
@@ -229,20 +230,21 @@ export const reportService = {
   async getReportDeals(companyId, userId, role, dateFrom, dateTo) {
     const teamIds = await getTeamUserIds(userId, role, companyId);
 
-    let query = supabase
-      .from('deals')
-      .select(DEAL_SELECT)
-      .eq('company_id', companyId);
-
-    if (teamIds) query = query.in('owner_id', teamIds);
-
     // Fetch without date filter first — filter client-side because different
     // stages use different date fields:
     //   won deals  → closed_at
     //   lost deals → closed_at or lost_at
     //   open deals → created_at
-    const { data: allData, error } = await query
-      .order('created_at', { ascending: false });
+    // Paged (G6): this is every deal in scope, past the 1,000 rows one
+    // request returns; unpaged, the OLDEST deals fell off first.
+    const { data: allData, error } = await fetchAllRows(() => {
+      let query = supabase
+        .from('deals')
+        .select(DEAL_SELECT, { count: 'exact' })
+        .eq('company_id', companyId);
+      if (teamIds) query = query.in('owner_id', teamIds);
+      return query.order('created_at', { ascending: false });
+    });
 
     if (error) return { data: [], error };
 

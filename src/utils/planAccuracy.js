@@ -1,4 +1,5 @@
 import { supabase } from 'lib/supabase';
+import { fetchAllRows } from 'utils/fetchAllRows';
 import {
   isAchievedDeal, achievedAmount, fetchReturns, computeReturns,
 } from 'utils/planningCalculations';
@@ -114,10 +115,11 @@ export async function computePlanAccuracy({
     // Which deals came from A plan item — ANY month's, which is what makes the
     // "unplanned" half honest: a deal planned in August is not unplanned
     // revenue in September.
-    supabase.from('opportunities')
-      .select('deal_id')
+    // Paged (G6): past the 1,000 rows one request returns.
+    fetchAllRows(() => supabase.from('opportunities')
+      .select('deal_id', { count: 'exact' })
       .eq('company_id', companyId)
-      .not('deal_id', 'is', null),
+      .not('deal_id', 'is', null)),
   ]);
 
   if (plannedRes.error || achievedRes.error) {

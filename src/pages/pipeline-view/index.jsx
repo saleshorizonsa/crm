@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { format, startOfMonth, endOfMonth, subMonths, startOfQuarter, endOfQuarter, startOfYear } from "date-fns";
 import { useAuth } from "../../contexts/AuthContext";
 import { supabase } from "../../lib/supabase";
+import { fetchAllRows } from "../../utils/fetchAllRows";
 import ViewerHeader from "./ViewerHeader";
 import { STAGE_LABELS } from "utils/stageLabels";
 
@@ -196,7 +197,8 @@ const PipelineView = () => {
   // ── Fetch deals ─────────────────────────────────────────────────────────────
   async function fetchPipelineDeals(from, to) {
     setLoading(true);
-    const { data } = await supabase
+    // Paged (G6): a long date range can pass the 1,000 rows one request returns.
+    const { data } = await fetchAllRows(() => supabase
       .from("deals")
       .select(`
         id, title, stage, expected_close_date, created_at,
@@ -206,7 +208,7 @@ const PipelineView = () => {
           quantity, uom_type, uom_value,
           product:products!product_id(material, description, material_group)
         )
-      `)
+      `, { count: "exact" })
       .eq("company_id", company.id)
       .in("stage", VIEWER_STAGES)
       // created_at is a timestamptz, and `from` / `to` are the Riyadh calendar
@@ -218,7 +220,7 @@ const PipelineView = () => {
       .gte("created_at", `${from}T00:00:00+03:00`)
       .lt("created_at", `${nextLocalDay(to)}T00:00:00+03:00`)
       .order("stage",               { ascending: false })
-      .order("expected_close_date", { ascending: true });
+      .order("expected_close_date", { ascending: true }));
 
     setDeals(data || []);
     setLastUpdated(new Date());

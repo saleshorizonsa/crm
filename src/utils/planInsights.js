@@ -1,4 +1,5 @@
 import { supabase } from 'lib/supabase';
+import { fetchAllRows } from 'utils/fetchAllRows';
 import { isAchievedDeal, achievedAmount } from 'utils/planningCalculations';
 import { customerKey, isConvertedWithDeal, isConvertedDealMissing } from 'utils/planningDrill';
 import { computePlanAccuracy, lastCompletedMonths, monthRange } from 'utils/planAccuracy';
@@ -102,10 +103,11 @@ export async function computeSlippingDeals({ companyId, ownerIds, users = [] }) 
 
   // The owners' plan items too: "back in plan" needs the item a moved push
   // created, and the drill shows every item for the customer.
-  const { data: opps } = await supabase.from('opportunities')
-    .select('id, owner_id, contact_id, customer_name, planned_amount, expected_month, status, deal_id, created_at')
+  // Paged (G6): every plan item of these owners, any month.
+  const { data: opps } = await fetchAllRows(() => supabase.from('opportunities')
+    .select('id, owner_id, contact_id, customer_name, planned_amount, expected_month, status, deal_id, created_at', { count: 'exact' })
     .eq('company_id', companyId)
-    .in('owner_id', ownerIds);
+    .in('owner_id', ownerIds));
   const plan = opps || [];
 
   const contactName = await contactNamesFor([...pushes, ...plan].map((r) => r.contact_id));

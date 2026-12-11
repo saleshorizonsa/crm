@@ -1,4 +1,5 @@
 import { supabase } from 'lib/supabase';
+import { fetchAllRows } from 'utils/fetchAllRows';
 // The active/inactive rule for TOTALS (CEO decision 2026-10-07).
 import { isCompanyScope, totalsScopeOpts, activeIdsFrom } from 'utils/achieverScope';
 import {
@@ -182,14 +183,16 @@ export async function computeKpiStripData({ companyId, ownerIds = null, range = 
   //     windowed by `range` the way Achieved is: a deal won last quarter and
   //     still sitting uninvoiced belongs here until it's invoiced. Visibility
   //     only; see wonNotInvoicedList in utils/planningCalculations.js.
-  const { data: wonDeals } = await supabase
+  // Paged (G6): every won deal ever, past the 1,000 rows one request returns.
+  const { data: wonDeals } = await fetchAllRows(() => supabase
     .from('deals')
     .select(
       'id, title, owner_id, stage, is_invoiced, invoice_number, amount, final_amount, closed_at, stage_changed_at, created_at, contact_id, contacts!contact_id(first_name, last_name, company_name)',
+      { count: 'exact' },
     )
     .eq('company_id', companyId)
     .eq('stage', 'won')
-    .in('owner_id', achievedScopeIds);
+    .in('owner_id', achievedScopeIds));
   const wonNotInvoicedItems = wonNotInvoicedList({ deals: wonDeals, ownerIds: achievedScopeIds });
 
   // Drill-down detail for the popup: who each owner DIRECTLY reports to (name and
