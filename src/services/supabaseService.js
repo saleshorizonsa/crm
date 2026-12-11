@@ -2610,24 +2610,11 @@ export const userService = {
         return { error };
       }
 
-      // Step 2 — delete the auth user via the service-role edge function.
-      // The browser anon client cannot call supabase.auth.admin.deleteUser,
-      // so this must go through the delete-user edge function. Best-effort:
-      // the profile is already gone (user can no longer log in) even if this fails.
-      try {
-        const { data, error: fnError } = await supabase.functions.invoke(
-          "delete-user",
-          { body: { userId } }
-        );
-        if (fnError || data?.error) {
-          console.warn(
-            "Auth user not deleted:",
-            data?.error || fnError?.message
-          );
-        }
-      } catch (e) {
-        console.warn("Auth user not deleted (profile already removed):", e);
-      }
+      // The login (auth user) is not deleted here: that needs the service-role
+      // key, which must never reach the browser. The old delete-user edge
+      // function did it with no check on who was calling, was never deployed,
+      // and was removed (G5, 2026-12-11). Prefer deactivating a user
+      // (is_active = false) to deleting one.
 
       return { error: null };
     } catch (error) {

@@ -127,28 +127,8 @@ export const meetingService = {
     return { error };
   },
 
-  getGoogleAuthUrl(redirectUri) {
-    const clientId  = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!clientId) return null;
-    const params = new URLSearchParams({
-      client_id:     clientId,
-      redirect_uri:  redirectUri,
-      response_type: 'code',
-      scope:         'https://www.googleapis.com/auth/calendar.events',
-      access_type:   'offline',
-      prompt:        'consent',
-    });
-    return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
-  },
-
-  async connectGoogleCalendar(code, redirectUri, userId) {
-    const { data, error } = await supabase.functions.invoke('google-calendar-auth', {
-      body: { code, redirect_uri: redirectUri, user_id: userId },
-    });
-    if (error) return { error };
-    if (data?.error) return { error: new Error(data.error) };
-    return { data, error: null };
-  },
+  // Google Calendar connect/sync was removed (G5, 2026-12-11): its edge
+  // functions were never deployed and trusted a user_id sent by the browser.
 
   getMicrosoftAuthUrl(redirectUri) {
     const clientId = import.meta.env.VITE_MICROSOFT_CLIENT_ID;
@@ -161,26 +141,6 @@ export const meetingService = {
       response_mode: 'query',
     });
     return `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params}`;
-  },
-
-  // ── Google Calendar sync ────────────────────────────────────────────────────
-
-  async syncToGoogle(meetingId, userId) {
-    const { data, error } = await supabase.functions.invoke('google-calendar-sync', {
-      body: { action: 'upsert', meeting_id: meetingId, user_id: userId },
-    });
-    if (error) return { error };
-    if (data?.error) return { error: new Error(data.error) };
-    return { data, error: null };
-  },
-
-  async deleteFromGoogle(meetingId, userId) {
-    const { data, error } = await supabase.functions.invoke('google-calendar-sync', {
-      body: { action: 'delete', meeting_id: meetingId, user_id: userId },
-    });
-    if (error) return { error };
-    if (data?.error) return { error: new Error(data.error) };
-    return { data, error: null };
   },
 
   // ── Reminders ───────────────────────────────────────────────────────────────
