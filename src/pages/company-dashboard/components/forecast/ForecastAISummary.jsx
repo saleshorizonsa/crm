@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import Icon from "../../../../components/AppIcon";
 import { format } from "date-fns";
 import { DEFAULT_STAGE_WEIGHTS } from "../../../../utils/forecastEngine";
+import { AI_ENABLED } from "../../../../utils/aiFeature";
 
 const OPEN_STAGES = new Set(["lead", "contact_made", "proposal_sent", "negotiation"]);
 const VISIBLE_ROLES = ["director", "manager", "supervisor"];
@@ -358,4 +359,9 @@ const ForecastAISummary = ({
   );
 };
 
-export default ForecastAISummary;
+// G3: the AI summary card is not rendered (and never calls the AI) while AI
+// is switched off.
+const ForecastAISummaryGate = (props) =>
+  AI_ENABLED ? <ForecastAISummary {...props} /> : null;
+
+export default ForecastAISummaryGate;
