@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { AI_ENABLED } from "../utils/aiFeature";
 
 const PUBLIC_ROUTES = [
   "/login",
@@ -352,4 +353,7 @@ Keep responses concise and actionable. Maximum 3-4 sentences unless drafting a m
   );
 };
 
-export default AIAssistant;
+// G3: the chat button is not rendered at all while AI is switched off.
+const AIAssistantGate = () => (AI_ENABLED ? <AIAssistant /> : null);
+
+export default AIAssistantGate;
