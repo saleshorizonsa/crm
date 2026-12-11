@@ -17,13 +17,5 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 });
 
-// Isolated client used only for admin-side user creation (signUp).
-// persistSession:false + a distinct storageKey means signUp here does NOT
-// overwrite the logged-in admin's session in localStorage.
-export const supabaseAuthIsolated = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false,
-    storageKey: "sb-jasco-usercreate",
-  },
-});
+// Users are created server-side by api/admin-create-user.js (no public
+// sign-up from the browser), so there is no second auth client here.
