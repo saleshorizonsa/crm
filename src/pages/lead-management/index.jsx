@@ -4,7 +4,6 @@ import Button from "../../components/ui/Button";
 import Input from "../../components/ui/Input";
 import Header from "../../components/ui/Header";
 import NavigationBreadcrumbs from "../../components/ui/NavigationBreadcrumbs";
-import ApolloSearchPanel from "./components/ApolloSearchPanel";
 import LeadDetailModal from "./components/LeadDetailModal";
 import { useAuth } from "../../contexts/AuthContext";
 import { leadService } from "../../services/leadService";
@@ -133,14 +132,9 @@ const LeadManagement = () => {
   const [historyCounts,   setHistoryCounts]   = useState({});
 
   // Panels / modals
-  const [showApolloPanel, setShowApolloPanel] = useState(false);
   const [showModal,       setShowModal]       = useState(false);
   const [selectedLead,    setSelectedLead]    = useState(null);
   const [modalInitialTab, setModalInitialTab] = useState("person");
-
-  // Import feedback
-  const [importing,       setImporting]       = useState(false);
-  const [importSummary,   setImportSummary]   = useState(null);
 
   // Bulk assign
   const [bulkAssignTo,    setBulkAssignTo]    = useState("");
@@ -353,15 +347,6 @@ const LeadManagement = () => {
     setBulkAssignTo("");
   };
 
-  const handleImport = async (apolloLeads) => {
-    setImporting(true);
-    const summary = await leadService.importLeads(apolloLeads, company.id, user.id);
-    setImporting(false);
-    setImportSummary(summary);
-    await loadLeads();
-    await loadStats();
-    setTimeout(() => setImportSummary(null), 6000);
-  };
 
   const handleStatClick = (status) => {
     setFilter("status", filters.status === status ? "" : status);
@@ -510,17 +495,8 @@ const LeadManagement = () => {
             </p>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
-            {importSummary && (
-              <span className="text-xs font-medium text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-lg">
-                {importSummary.imported} imported · {importSummary.duplicates} skipped
-                {importSummary.errors > 0 && ` · ${importSummary.errors} errors`}
-              </span>
-            )}
             <Button variant="outline" size="sm" onClick={handleAddManually} className="gap-2">
               <Icon name="Plus" size={14} />{t("leadsPage.addManually")}
-            </Button>
-            <Button size="sm" onClick={() => setShowApolloPanel(true)} className="gap-2">
-              <Icon name="Zap" size={14} />{t("leadsPage.searchApollo")}
             </Button>
           </div>
         </div>
@@ -687,8 +663,8 @@ const LeadManagement = () => {
                 : t("leadsPage.noLeadsHint")}
             </p>
             {!filters.status && !filters.region && !filters.product && !filters.search && (
-              <Button onClick={() => setShowApolloPanel(true)} className="gap-2">
-                <Icon name="Zap" size={15} />{t("leadsPage.searchApollo")}
+              <Button onClick={handleAddManually} className="gap-2">
+                <Icon name="Plus" size={15} />{t("leadsPage.addManually")}
               </Button>
             )}
           </div>
@@ -876,14 +852,6 @@ const LeadManagement = () => {
         )}
       </main>
       )}
-
-      {/* Apollo Search Panel — always mounted */}
-      <ApolloSearchPanel
-        isOpen={showApolloPanel}
-        onClose={() => setShowApolloPanel(false)}
-        onImport={handleImport}
-        companyId={company?.id}
-      />
 
       {/* Lead detail / add modal — always mounted */}
       <LeadDetailModal
