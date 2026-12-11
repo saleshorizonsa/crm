@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { useLocation } from "react-router-dom";
 import { format } from "date-fns";
 import Icon from "../../components/AppIcon";
 import Button from "../../components/ui/Button";
@@ -35,7 +34,6 @@ const TYPE_FILTERS = [
 const CalendarPage = () => {
   const { t } = useLanguage();
   const { user, userProfile, company } = useAuth();
-  const location = useLocation();
 
   // ── State ──────────────────────────────────────────────────────────────────
   const [currentDate,  setCurrentDate]  = useState(new Date());
@@ -50,7 +48,6 @@ const CalendarPage = () => {
   const [editMeeting,  setEditMeeting]  = useState(null);
   const [prefillDealId,     setPrefillDealId]     = useState(null);
   const [prefillContactId,  setPrefillContactId]  = useState(null);
-  const [googleConnected,   setGoogleConnected]   = useState(false);
   const [companyUsers,      setCompanyUsers]       = useState([]);
   const [deals,             setDeals]              = useState([]);
   const [contacts,          setContacts]           = useState([]);
@@ -110,18 +107,16 @@ const CalendarPage = () => {
 
     const ownerIds = (usersRes.data || []).map((u) => u.id);
 
-    const [dealsRes, contactsRes, connRes] = await Promise.all([
+    const [dealsRes, contactsRes] = await Promise.all([
       supabase.from("deals").select("id, title").eq("company_id", company.id).neq("stage","lost").neq("stage","won").order("title"),
       ownerIds.length > 0
         ? supabase.from("contacts").select("id, first_name, last_name").in("owner_id", ownerIds).order("first_name")
         : Promise.resolve({ data: [] }),
-      meetingService.getCalendarConnection(user.id),
     ]);
 
     setCompanyUsers(usersRes.data || []);
     setDeals(dealsRes.data || []);
     setContacts(contactsRes.data || []);
-    setGoogleConnected(!!connRes.data);
   }, [company?.id, user?.id]);
 
   useEffect(() => {
@@ -133,21 +128,6 @@ const CalendarPage = () => {
   }, [user?.id, company?.id]);
 
   useEffect(() => { loadMeetings(); }, [currentDate]);
-
-  // Handle OAuth callback from Google (?google_callback=true&code=xxx)
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const code   = params.get("code");
-    const state  = params.get("state");
-    if (code && state === "google_calendar") {
-      const redirectUri = `${window.location.origin}/calendar`;
-      meetingService.connectGoogleCalendar(code, redirectUri, user?.id)
-        .then(({ error }) => {
-          if (!error) setGoogleConnected(true);
-          window.history.replaceState({}, "", "/calendar");
-        });
-    }
-  }, [location.search]);
 
   // ── Derived ────────────────────────────────────────────────────────────────
   // Unified event stream: meetings (start_time) + logged activities (created_at)
@@ -275,21 +255,12 @@ const CalendarPage = () => {
       setMeetings((prev) => [...prev, created]);
     }
 
-    // Google sync
-    if (sync_google && googleConnected && savedMeeting) {
-      meetingService.syncToGoogle(savedMeeting.id, user.id).catch(() => {});
-    }
-
     setShowModal(false);
     setEditMeeting(null);
     loadStats();
   };
 
   const handleDeleteMeeting = async (meetingId) => {
-    const meeting = meetings.find((m) => m.id === meetingId);
-    if (meeting?.google_event_id) {
-      meetingService.deleteFromGoogle(meetingId, user.id).catch(() => {});
-    }
     const { error } = await meetingService.deleteMeeting(meetingId);
     if (!error) {
       setMeetings((prev) => prev.filter((m) => m.id !== meetingId));
@@ -515,7 +486,6 @@ const CalendarPage = () => {
         deals={deals}
         contacts={contacts}
         users={companyUsers}
-        googleConnected={googleConnected}
         prefillDealId={prefillDealId}
         prefillContactId={prefillContactId}
         prefillDate={selectedDate}
