@@ -7,35 +7,6 @@ import { format } from 'date-fns';
 // at 01:00 was dated the previous day, and so was the stage it entered.
 const todayLocal = () => format(new Date(), 'yyyy-MM-dd');
 
-const TITLE_MAP = {
-  steel: [
-    'procurement manager', 'supply chain manager', 'project manager',
-    'construction manager', 'purchasing director', 'CEO', 'general manager',
-  ],
-  pvc: [
-    'procurement manager', 'MEP manager', 'plumbing contractor',
-    'facilities manager', 'operations manager', 'CEO', 'purchasing manager',
-  ],
-  trading: [
-    'import manager', 'trading manager', 'procurement director',
-    'CEO', 'commercial manager',
-  ],
-};
-
-const REGION_MAP = {
-  riyadh:   'Riyadh, Saudi Arabia',
-  jeddah:   'Jeddah, Saudi Arabia',
-  dammam:   'Dammam, Saudi Arabia',
-  khobar:   'Al Khobar, Saudi Arabia',
-  makkah:   'Mecca, Saudi Arabia',
-  madinah:  'Medina, Saudi Arabia',
-  dubai:    'Dubai, United Arab Emirates',
-  abudhabi: 'Abu Dhabi, United Arab Emirates',
-  kuwait:   'Kuwait City, Kuwait',
-  bahrain:  'Manama, Bahrain',
-  qatar:    'Doha, Qatar',
-};
-
 const TRACKED_FIELDS = [
   'first_name', 'last_name', 'email', 'phone', 'title',
   'company_name', 'company_website', 'industry', 'city',
@@ -137,19 +108,6 @@ export const leadService = {
 
     const { data, error } = await query;
     return { data: data || [], error };
-  },
-
-  async searchApollo({ region, product, industry, companyId }) {
-    const titles       = TITLE_MAP[product] || TITLE_MAP.steel;
-    const mappedRegion = REGION_MAP[region]  || region;
-
-    const { data, error } = await supabase.functions.invoke('apollo-search', {
-      body: { region: mappedRegion, titles, industry: industry || undefined, page: 1 },
-    });
-
-    if (error) return { results: [], total: 0, error };
-    if (data?.error) return { results: [], total: 0, error: new Error(data.error) };
-    return { results: data?.results || [], total: data?.total || 0, error: null };
   },
 
   async importLeads(leads, companyId, userId) {
