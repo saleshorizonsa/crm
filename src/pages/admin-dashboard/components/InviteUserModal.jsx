@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { supabase, supabaseAuthIsolated } from '../../../lib/supabase';
+import { supabase } from '../../../lib/supabase';
+import { adminCreateUser } from '../../../services/adminUserService';
 import { useAuth } from '../../../contexts/AuthContext';
 import Icon from '../../../components/AppIcon';
 import useDiscardGuard from '../../../hooks/useDiscardGuard';
@@ -10,7 +11,9 @@ const ROLES = [
   { value: 'manager',    label: 'Manager'         },
   { value: 'director',   label: 'Director'        },
   { value: 'viewer',     label: 'Funnel Viewer' },
-  { value: 'marketing',  label: 'Marketing'       },
+  // 'marketing' removed: the database has no such role, so creating one
+  // always failed half-way. Keep this list in step with CREATABLE_ROLES in
+  // api/admin-create-user.js.
 ];
 
 export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
@@ -152,67 +155,21 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
     try {
       const cleanEmail = email.trim().toLowerCase();
 
-      // Reject duplicate email up front
-      const { data: existing } = await supabase
-        .from('users')
-        .select('id')
-        .eq('email', cleanEmail)
-        .maybeSingle();
-
-      if (existing) {
-        setError('A user with this email already exists');
-        setSaving(false);
-        return;
-      }
-
-      // Create auth user via the ISOLATED client so the admin's own
-      // session is not replaced by the new user's session.
-      const { data: authData, error: authErr } = await supabaseAuthIsolated.auth.signUp({
-        email:    cleanEmail,
+      // The login and the profile are created server-side by
+      // api/admin-create-user.js (admin or director only), so Supabase's
+      // public sign-ups can stay switched off. It refuses duplicates and
+      // removes the login again if the profile cannot be saved.
+      const { error: createErr } = await adminCreateUser({
+        fullName:     fullName.trim(),
+        email:        cleanEmail,
         password,
-        options: { data: { full_name: fullName.trim() } },
+        role,
+        companyId,
+        supervisorId: form.reportsTo || null,
       });
 
-      if (authErr) {
-        if (
-          authErr.message.includes('already registered') ||
-          authErr.message.includes('already been registered')
-        ) {
-          setError('This email is already registered. Use a different email address.');
-        } else {
-          setError(authErr.message);
-        }
-        setSaving(false);
-        return;
-      }
-
-      const userId = authData?.user?.id;
-      if (!userId) {
-        setError('User creation failed — no ID returned');
-        setSaving(false);
-        return;
-      }
-
-      // Upsert the user profile (main client → admin session for RLS)
-      const { error: profileErr } = await supabase
-        .from('users')
-        .upsert(
-          {
-            id:            userId,
-            email:         cleanEmail,
-            full_name:     fullName.trim(),
-            role,
-            company_id:    companyId,
-            supervisor_id: form.reportsTo || null,
-            is_active:     true,
-            created_at:    new Date().toISOString(),
-            updated_at:    new Date().toISOString(),
-          },
-          { onConflict: 'id' }
-        );
-
-      if (profileErr) {
-        setError('Profile error: ' + profileErr.message);
+      if (createErr) {
+        setError(createErr);
         setSaving(false);
         return;
       }
