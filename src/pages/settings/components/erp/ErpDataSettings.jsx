@@ -5,6 +5,9 @@ import ErpBatches from "./ErpBatches";
 import ErpMatch from "./ErpMatch";
 import ErpSupplyFlags from "./ErpSupplyFlags";
 import ErpCustomerActivity from "./ErpCustomerActivity";
+import ErpPriceList from "./ErpPriceList";
+import ErpForecast from "./ErpForecast";
+import { canRunForecast, useForecastEnabled } from "../../../../services/forecastSimpleService";
 import { Note } from "./ui";
 
 /**
@@ -12,6 +15,9 @@ import { Note } from "./ui";
  * head and manager; shown only once erp_invoice_data_enabled() exists.
  * Everything here is for the company selected in the header: each company
  * loads its own history.
+ *
+ * Session 51: "Price list" and "Forecast" are added for admin, director and
+ * head once forecast_simple_enabled() exists (migrations/forecast_phase1.sql).
  */
 const VIEWS = [
   { id: "upload", label: "Upload" },
@@ -20,9 +26,16 @@ const VIEWS = [
   { id: "supply", label: "Supply flags" },
   { id: "activity", label: "Customer activity" },
 ];
+const FORECAST_VIEWS = [
+  { id: "prices", label: "Price list" },
+  { id: "forecast", label: "Forecast" },
+];
 
 export default function ErpDataSettings() {
-  const { company, user } = useAuth();
+  const { company, user, userProfile } = useAuth();
+  const forecastRole = canRunForecast(userProfile?.role);
+  const forecastOn = useForecastEnabled(forecastRole);
+  const views = forecastOn ? [...VIEWS, ...FORECAST_VIEWS] : VIEWS;
   const [view, setView] = useState("upload");
   const [refresh, setRefresh] = useState(0);
   const bump = () => setRefresh((n) => n + 1);
@@ -37,7 +50,7 @@ export default function ErpDataSettings() {
         </p>
       </div>
       <div className="flex flex-wrap gap-1 border-b border-gray-200" role="tablist">
-        {VIEWS.map((v) => (
+        {views.map((v) => (
           <button key={v.id} type="button" role="tab" aria-selected={view === v.id} data-testid={`erp-tab-${v.id}`}
             onClick={() => setView(v.id)}
             className={`px-3 py-2 text-sm -mb-px border-b-2 ${view === v.id ? "border-blue-600 text-blue-700 font-medium" : "border-transparent text-gray-600 hover:text-gray-900"}`}>
@@ -54,6 +67,8 @@ export default function ErpDataSettings() {
           {view === "match" && <ErpMatch companyId={company.id} userId={user?.id} refresh={refresh} />}
           {view === "supply" && <ErpSupplyFlags companyId={company.id} />}
           {view === "activity" && <ErpCustomerActivity companyId={company.id} companyName={company.name} refresh={refresh} />}
+          {view === "prices" && forecastOn && <ErpPriceList companyId={company.id} />}
+          {view === "forecast" && forecastOn && <ErpForecast companyId={company.id} companyName={company.name} canRun={forecastRole} />}
         </div>
       )}
     </div>
