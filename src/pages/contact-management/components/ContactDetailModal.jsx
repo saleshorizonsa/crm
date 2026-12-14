@@ -9,11 +9,12 @@ import ActivityTimeline from "../../../components/ActivityTimeline";
 import ExportCustomerToggle from "../../../components/ExportCustomerToggle";
 import { StrategyDetailSection } from "../../../components/strategy/StrategyPanels";
 import { CustomerDivisionDetailSection } from "../../../components/customerDivision/CustomerDivision";
+import { ForecastLostSection } from "../../../components/forecastLost/ForecastLost";
 import { useAuth } from "../../../contexts/AuthContext";
 import { customerCompanyId } from "utils/customerStrategy";
 import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
-const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen }) => {
+const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen, onLostChanged }) => {
   // Customer's division (session 51a): the customer's own company, else the active one.
   const { company: activeCompany } = useAuth();
   const { t } = useLanguage();
@@ -279,6 +280,9 @@ const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen }) => {
             {contact?.id && (
               <CustomerDivisionDetailSection contact={contact} companyId={customerCompanyId(contact) || activeCompany?.id || null} />
             )}
+
+            {/* Forecast status and "Lost" confirmation (session 52) — nothing until the forecast is on. */}
+            {contact?.id && <ForecastLostSection contact={contact} onLostChanged={onLostChanged} />}
 
             {/* Activity History — only shown when editing an existing contact */}
             {contact?.id && (

@@ -26,6 +26,9 @@ import {
 import {
   CustomerDivisionFilter, SetCustomerDivisionDialog, customerDivisionKey,
 } from "../../components/customerDivision/CustomerDivision";
+import { useForecastEnabled } from "../../services/forecastSimpleService";
+import { useForecastStatuses } from "../../services/forecastLostService";
+import { ForecastStatusFilter, forecastKeyOf } from "../../components/forecastLost/ForecastLost";
 
 // Customer strategy (session 48): who sees the "Strategy changes" tab.
 const STRATEGY_CHANGES_ROLES = ["manager", "director", "head", "admin"];
@@ -61,6 +64,10 @@ const ContactManagement = () => {
   const [divisionFilter, setDivisionFilter] = useState([]);
   const [bulkDivision, setBulkDivision] = useState(false);
   const { map: divisionMap, version: divisionVersion } = useCustomerDivisions(contacts.map((c) => c.id));
+  // Forecast status (session 52). Nothing below shows until forecast_customer_status exists.
+  const forecastOn = useForecastEnabled(true);
+  const { on: fcStatusOn, rows: fcRows } = useForecastStatuses(forecastOn);
+  const [fcFilter, setFcFilter] = useState([]);
   // "Team customers" is offered to whoever may manage either strategy or division.
   const mayTeamScope = mayManage || mayManageDivision;
 
@@ -290,9 +297,20 @@ const ContactManagement = () => {
       filtered = filtered.filter((contact) => wanted.has(customerDivisionKey(contact, customerDivisionOfId(divisionMap, contact.id))));
     }
 
+    if (fcStatusOn && fcFilter.length) {
+      const wanted = new Set(fcFilter);
+      filtered = filtered.filter((contact) => wanted.has(forecastKeyOf(contact, fcRows.get(contact.id))));
+    }
+
     return filtered;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contacts, filters, strategyOn, strategyFilter, strategyVersion, divisionOn, divisionFilter, divisionVersion]);
+  }, [contacts, filters, strategyOn, strategyFilter, strategyVersion, divisionOn, divisionFilter, divisionVersion, fcStatusOn, fcFilter, fcRows]);
+
+  // The customer window confirmed or undid Lost: keep the list's copy current.
+  const handleLostChanged = (contactId, lostAt) => {
+    setContacts((cs) => cs.map((c) => (c.id === contactId ? { ...c, forecast_lost_at: lostAt } : c)));
+    setSelectedContact((c) => (c && c.id === contactId ? { ...c, forecast_lost_at: lostAt } : c));
+  };
 
   // Defence-in-depth: viewer must not reach contact management
   if (userProfile?.role === "viewer") {
@@ -382,6 +400,9 @@ const ContactManagement = () => {
           {divisionOn && (
             <CustomerDivisionFilter companyId={company?.id} value={divisionFilter} onChange={setDivisionFilter} />
           )}
+          {fcStatusOn && (
+            <ForecastStatusFilter value={fcFilter} onChange={setFcFilter} />
+          )}
 
           {/* Contact List */}
           <div className="hidden lg:block">
@@ -395,6 +416,7 @@ const ContactManagement = () => {
               strategyOn={strategyOn}
               divisionOn={divisionOn}
               companyId={company?.id}
+              forecastRows={fcStatusOn ? fcRows : null}
             />
           </div>
           <div className="lg:hidden">
@@ -432,6 +454,7 @@ const ContactManagement = () => {
         onSave={handleContactSave}
         onDelete={handleContactDelete}
         onClose={() => setShowContactModal(false)}
+        onLostChanged={handleLostChanged}
       />
     </div>
   );
