@@ -2697,6 +2697,10 @@ export const translations = {
       endAfterStart: "End time must be after start time.",
       saveFailed: "Failed to save.",
     },
+    forecastLost: {
+      column: "Forecast",
+      lastOrder: "Last order",
+    },
     strategy: {
       label: "Strategy",
       growth: "Growth",
@@ -5481,6 +5485,10 @@ export const translations = {
       endRequired: "وقت النهاية مطلوب.",
       endAfterStart: "يجب أن يكون وقت النهاية بعد وقت البداية.",
       saveFailed: "فشل الحفظ.",
+    },
+    forecastLost: {
+      column: "التوقع",
+      lastOrder: "آخر طلب",
     },
     strategy: {
       label: "الاستراتيجية",

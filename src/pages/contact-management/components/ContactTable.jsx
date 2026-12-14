@@ -6,6 +6,8 @@ import { Edit2Icon } from "lucide-react";
 import { useLanguage } from "../../../i18n";
 import { StrategyControl } from "../../../components/strategy/StrategyBadge";
 import { CustomerDivisionControl } from "../../../components/customerDivision/CustomerDivision";
+import { ForecastStatusBadge, forecastKeyOf } from "../../../components/forecastLost/ForecastLost";
+import Term from "../../../components/dictionary/Term";
 
 const NUMERIC_KEYS = new Set(["lead_score"]);
 
@@ -19,6 +21,7 @@ const ContactTable = ({
   strategyOn = false, // customer strategy column (session 48)
   divisionOn = false, // customer's division column (session 51a)
   companyId = null,
+  forecastRows = null, // Map contact_id → last forecast status (session 52); null = column hidden
 }) => {
   const [hoveredRow, setHoveredRow] = useState(null);
   const [sortConfig, setSortConfig] = useState({ key: null, direction: "asc" });
@@ -213,6 +216,11 @@ const ContactTable = ({
                   <span className="text-sm font-medium text-muted-foreground">{t("custDivision.label")}</span>
                 </th>
               )}
+              {forecastRows && (
+                <th className="text-left px-4 py-3">
+                  <span className="text-sm font-medium text-muted-foreground"><Term id="fc_status">{t("forecastLost.column")}</Term></span>
+                </th>
+              )}
               <th className="text-right px-4 py-3">
                 <span className="text-sm font-medium text-muted-foreground">
                   {t("common.actions")}
@@ -303,6 +311,12 @@ const ContactTable = ({
                 {divisionOn && (
                   <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     <CustomerDivisionControl contact={contact} companyId={companyId} compact />
+                  </td>
+                )}
+                {forecastRows && (
+                  <td className="px-4 py-3">
+                    <ForecastStatusBadge statusKey={forecastKeyOf(contact, forecastRows.get(contact.id))}
+                      title={forecastRows.get(contact.id)?.last_order ? `${t("forecastLost.lastOrder")} ${String(forecastRows.get(contact.id).last_order).slice(0, 10)}` : undefined} />
                   </td>
                 )}
                 <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>

@@ -8,6 +8,8 @@ import {
   loadForecastInputs, listRuns, runDetail, saveRun, lockRun, deleteRun, divisionNames,
 } from "../../../../services/forecastSimpleService";
 import { Btn, Note, Section, Table, Td, SAR, pctText, monthLabel, dayLabel } from "./ui";
+import { lostMapForCompany } from "../../../../services/forecastLostService";
+import { LostAction, ForecastStatusBadge } from "../../../../components/forecastLost/ForecastLost";
 
 /**
  * SETTINGS → ERP DATA → FORECAST (session 51 — Blind forecast, phase 1, the
@@ -41,6 +43,9 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(SHOW);
+  // Session 52: customers confirmed Lost (contact_id → lost_at). Changes count from the next run.
+  const [lost, setLostMap] = useState(new Map());
+  const [lostNote, setLostNote] = useState(false);
 
   const loadRuns = useCallback(async (pick) => {
     setError("");
@@ -54,7 +59,12 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
   useEffect(() => {
     companyUsers(companyId).then((u) => setNames((n) => ({ ...n, users: Object.fromEntries(u.map((x) => [x.id, x.full_name || x.email])) }))).catch(() => {});
     divisionNames(companyId).then((d) => setNames((n) => ({ ...n, divisions: d }))).catch(() => {});
+    lostMapForCompany(companyId).then(setLostMap).catch(() => setLostMap(new Map()));
   }, [companyId]);
+  const onLostChanged = (contactId, v) => {
+    setLostMap((m) => { const n = new Map(m); if (v) n.set(contactId, new Date().toISOString()); else n.delete(contactId); return n; });
+    setLostNote(true);
+  };
   useEffect(() => {
     setDetail(null); setLimit(SHOW);
     if (!selected) return;
@@ -326,6 +336,13 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
                       {c.match_status !== "matched" && <span className="ms-2 px-1.5 rounded bg-amber-100 text-amber-800" data-testid="fc-not-matched">
                         {L("Not matched", "غير مطابق")}</span>}
                     </div>
+                    {c.match_status === "matched" && c.contact_id && (
+                      <div className="mt-1 flex flex-wrap items-center gap-2" data-testid="fc-lost-cell">
+                        {lost.has(c.contact_id) && <ForecastStatusBadge statusKey="lost" testid="fc-lost-badge"
+                          title={L(`Confirmed ${dayLabel(lost.get(c.contact_id))}`, `أُكد ${dayLabel(lost.get(c.contact_id))}`)} />}
+                        {canRun && <LostAction compact contactId={c.contact_id} lost={lost.has(c.contact_id)} onChanged={(v) => onLostChanged(c.contact_id, v)} />}
+                      </div>
+                    )}
                   </Td>
                   <Td>{c.product_group}</Td>
                   <Td>{language === "ar" ? STATUS_AR[c.status] : STATUS[c.status]?.label}<span className="text-xs text-gray-500"> ×{Number(c.status_factor)}</span></Td>
@@ -338,6 +355,7 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
                 </tr>
               ))}
             </Table>
+            {lostNote && <Note data-testid="fc-lost-next-run">{L("Lost changes count from the next Run forecast. This run does not change.", "تغييرات الفقد تُحسب من التشغيل القادم. هذا التشغيل لا يتغير.")}</Note>}
             {shown.length > limit && <Btn kind="link" onClick={() => setLimit((n) => n + SHOW)}>{L(`Show more (${shown.length - limit})`, `عرض المزيد (${shown.length - limit})`)}</Btn>}
           </Section>
 
