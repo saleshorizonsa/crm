@@ -33,6 +33,8 @@ export const STATUS = {
   sparse: { factor: 1, label: 'Sparse' },
 };
 export const STATUS_RECENT_MIN_GAPS = 2; // the usual gap uses the last 12 months' gaps when there are at least 2
+export const STATUS_AT_RISK_MIN_DAYS = 60;  // never At risk within 60 days of the last order
+export const STATUS_LAPSED_MIN_DAYS = 120;  // never Lapsed within 120 days of the last order
 export const HORIZON = 12;
 export const BACKTEST_MONTHS = 12;
 export const RANGE_PERCENTILE = 0.8;
@@ -44,6 +46,7 @@ export const METHOD_NOTES = [
   'Trend compares the season-adjusted sum of the last 6 months with the same 6 months a year earlier; a month flagged in either half drops out of both.',
   'Status uses distinct invoice days (invoices only) across all of the customer\'s product groups; the gap is measured to the end of the last month with data.',
   'The usual ordering gap is the median of the gaps ending in the last 12 months (how the customer buys now); with fewer than 2 such gaps, the median of every gap in the history.',
+  'Minimum days: a customer is never At risk within 60 days of its last order, nor Lapsed within 120 days, whatever its usual gap (for customers who buy in bursts).',
   'A price list unit that is blank matches any unit of that material.',
   'A product group\'s price for a customer uses its own material mix of the last 12 months; with no purchase in 12 months, its whole history; with none, the company mix of that group.',
   'ERP fallback price = net amount ÷ quantity of the material over its last 3 months with invoices (credit notes included in those months).',
@@ -275,7 +278,11 @@ function modelAt(c, ctx) {
       gap = median(recentGaps.length >= STATUS_RECENT_MIN_GAPS ? recentGaps : gaps);
       since = asOf - days[days.length - 1];
       const ratio = gap > 0 ? since / gap : Infinity;
-      status = ratio <= 1.5 ? 'active' : ratio <= 3 ? 'at_risk' : 'lapsed';
+      // Minimum days: a customer who buys in bursts (median gap a few days,
+      // pauses of weeks) is never At risk before 60 days or Lapsed before 120.
+      if (ratio <= 1.5 || since <= STATUS_AT_RISK_MIN_DAYS) status = 'active';
+      else if (ratio <= 3 || since <= STATUS_LAPSED_MIN_DAYS) status = 'at_risk';
+      else status = 'lapsed';
     }
     let factor = STATUS[status].factor;
     if (status === 'sparse') {
