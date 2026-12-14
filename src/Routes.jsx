@@ -5,6 +5,7 @@ import {
   Routes as RouterRoutes,
   Route,
   Navigate,
+  useLocation,
 } from "react-router-dom";
 import ScrollToTop from "./components/ScrollToTop";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -58,6 +59,17 @@ import { SALES_MONITOR_ROLES } from "./utils/salesMonitor";
 import { NUMBERS_CHECK_ROLES } from "./utils/numbersCheck";
 import { REASSIGN_ROLES } from "./services/reassignmentService";
 
+// G7: one crashed page shows a message in its own place instead of blanking
+// the whole app, and clears itself as soon as the user moves to another page.
+const PageErrorBoundary = ({ children }) => {
+  const location = useLocation();
+  return (
+    <ErrorBoundary variant="page" name="page" resetKey={location.pathname}>
+      {children}
+    </ErrorBoundary>
+  );
+};
+
 const Routes = () => {
   return (
     <BrowserRouter>
@@ -68,6 +80,7 @@ const Routes = () => {
             <CurrencyProvider>
               <DateRangeProvider>
               <ScrollToTop />
+              <PageErrorBoundary>
               <RouterRoutes>
                 {/* Public routes */}
                 <Route path="/login" element={<Login />} />
@@ -302,9 +315,14 @@ const Routes = () => {
                 />
                 <Route path="*" element={<NotFound />} />
               </RouterRoutes>
-              <AIAssistant />
+              </PageErrorBoundary>
+              <ErrorBoundary variant="silent" name="AIAssistant">
+                <AIAssistant />
+              </ErrorBoundary>
               {/* Session 40: the next step after a save, for every page. */}
-              <NextStepPanel />
+              <ErrorBoundary variant="silent" name="NextStepPanel">
+                <NextStepPanel />
+              </ErrorBoundary>
               </DateRangeProvider>
             </CurrencyProvider>
             </PageAccessProvider>
