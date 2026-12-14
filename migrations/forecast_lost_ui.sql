@@ -1,5 +1,6 @@
 -- ============================================================================
--- NOT APPLIED. Written 2026-12-14 (session 52 — "Lost" confirmation screen).
+-- APPLIED to production 2026-12-14 (by Claude, at the user's request), as migration
+-- forecast_lost_ui. Written 2026-12-14 (session 52 — "Lost" confirmation screen).
 -- Needs migrations/forecast_phase1.sql (applied 2026-12-14).
 --
 -- ONE READ FUNCTION, additive only: forecast_customer_status(p_contacts uuid[])
@@ -92,6 +93,7 @@ AS $$
           OR public.erp_can_access(p.company_id))
 $$;
 REVOKE ALL ON FUNCTION public.forecast_customer_status(uuid[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.forecast_customer_status(uuid[]) FROM anon;   -- Supabase grants anon by default
 GRANT EXECUTE ON FUNCTION public.forecast_customer_status(uuid[]) TO authenticated;
 COMMENT ON FUNCTION public.forecast_customer_status(uuid[]) IS
   'Session 52: the latest forecast run''s status and last ERP invoice date for the CRM customers the caller may see. No values.';
