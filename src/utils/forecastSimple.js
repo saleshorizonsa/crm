@@ -32,6 +32,7 @@ export const STATUS = {
   lost: { factor: 0, label: 'Lost' },
   sparse: { factor: 1, label: 'Sparse' },
 };
+export const STATUS_RECENT_MIN_GAPS = 2; // the usual gap uses the last 12 months' gaps when there are at least 2
 export const HORIZON = 12;
 export const BACKTEST_MONTHS = 12;
 export const RANGE_PERCENTILE = 0.8;
@@ -42,6 +43,7 @@ export const METHOD_NOTES = [
   'Base level counts every month of the last 12 as a month, with no order = 0, except supply-flagged months, which are left out.',
   'Trend compares the season-adjusted sum of the last 6 months with the same 6 months a year earlier; a month flagged in either half drops out of both.',
   'Status uses distinct invoice days (invoices only) across all of the customer\'s product groups; the gap is measured to the end of the last month with data.',
+  'The usual ordering gap is the median of the gaps ending in the last 12 months (how the customer buys now); with fewer than 2 such gaps, the median of every gap in the history.',
   'A price list unit that is blank matches any unit of that material.',
   'A product group\'s price for a customer uses its own material mix of the last 12 months; with no purchase in 12 months, its whole history; with none, the company mix of that group.',
   'ERP fallback price = net amount ÷ quantity of the material over its last 3 months with invoices (credit notes included in those months).',
@@ -261,9 +263,16 @@ function modelAt(c, ctx) {
     else if (days.length < 3) {
       status = 'sparse';
     } else {
+      // Usual gap = median of the gaps that END in the last 12 months (how the
+      // customer buys now); with fewer than 2 such gaps, every gap in the history.
       const gaps = [];
-      for (let j = 1; j < days.length; j += 1) gaps.push(days[j] - days[j - 1]);
-      gap = median(gaps);
+      const recentGaps = [];
+      const recentFrom = firstDayOf(c - 12);
+      for (let j = 1; j < days.length; j += 1) {
+        gaps.push(days[j] - days[j - 1]);
+        if (days[j] >= recentFrom) recentGaps.push(days[j] - days[j - 1]);
+      }
+      gap = median(recentGaps.length >= STATUS_RECENT_MIN_GAPS ? recentGaps : gaps);
       since = asOf - days[days.length - 1];
       const ratio = gap > 0 ? since / gap : Infinity;
       status = ratio <= 1.5 ? 'active' : ratio <= 3 ? 'at_risk' : 'lapsed';
