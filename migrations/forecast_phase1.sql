@@ -1,7 +1,9 @@
 -- ============================================================================
--- NOT APPLIED. Written 2026-12-14 (session 51 — Blind forecast, Phase 1,
--- simple model). Claude Code never runs SQL: a person runs this, block by
--- block, in the Supabase SQL editor.
+-- APPLIED to production 2026-12-14 (by Claude, at the user's request), as two
+-- migrations: forecast_phase1, then forecast_phase1_fast_reads (the three
+-- forecast_source_* functions as they are below). Written 2026-12-14
+-- (session 51 — Blind forecast, Phase 1, simple model). Re-running the APPLY
+-- block on a database that has it fails at CREATE TABLE and changes nothing.
 --
 -- THE SIMPLE FORECAST'S STORAGE: a price list, forecast runs with their lines,
 -- month factors and back-test, and the read functions the app computes from.
@@ -453,11 +455,15 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.price_list, public.forecast_runs,
 -- Monthly quantity and net amount per customer code × product group × material ×
 -- unit: internal sales excluded, credit notes netted in their own month, from
 -- every batch that is NOT rejected (a preview may use pending batches).
+-- SECURITY DEFINER with ONE erp_can_access(p_company) check per call: the
+-- per-row RLS check on erp_invoice_lines made these take 5+ s on production
+-- (31k lines) and hit the 8 s API timeout; with one check they take < 0.3 s.
+-- Same visibility: a caller who cannot read the company gets no rows.
 CREATE OR REPLACE FUNCTION public.forecast_source_months(p_company uuid)
 RETURNS TABLE (month date, customer_code text, customer_name text, customer_group_code text,
                contact_id uuid, ignored boolean, product_group text, material_code text, unit text,
                quantity numeric, net_amount numeric)
-LANGUAGE sql STABLE SET search_path = public
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
   SELECT date_trunc('month', l.invoice_date)::date,
          l.customer_code, max(l.customer_name), max(l.customer_group_code),
@@ -465,38 +471,44 @@ AS $$
          COALESCE(NULLIF(btrim(l.product_group), ''), '(none)'), l.material_code, l.unit,
          sum(l.quantity), sum(l.net_amount)
     FROM public.erp_invoice_lines l
-    JOIN public.erp_import_batches b ON b.id = l.batch_id AND b.status <> 'rejected'
+    JOIN public.erp_import_batches b ON b.id = l.batch_id AND b.company_id = p_company AND b.status <> 'rejected'
     LEFT JOIN public.erp_customer_aliases a ON a.company_id = l.company_id AND a.erp_code = l.customer_code
-   WHERE l.company_id = p_company AND NOT l.is_internal
+   WHERE public.erp_can_access(p_company)
+     AND l.company_id = p_company AND NOT l.is_internal
    GROUP BY 1, l.customer_code, a.contact_id, a.ignored,
             COALESCE(NULLIF(btrim(l.product_group), ''), '(none)'), l.material_code, l.unit
    ORDER BY 1, 2, 7, 8, 9
 $$;
+REVOKE ALL ON FUNCTION public.forecast_source_months(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.forecast_source_months(uuid) TO authenticated;
 
 -- Order days per customer code (invoices only), for the ordering gap.
 CREATE OR REPLACE FUNCTION public.forecast_source_orders(p_company uuid)
 RETURNS TABLE (customer_code text, order_day date)
-LANGUAGE sql STABLE SET search_path = public
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
   SELECT DISTINCT l.customer_code, l.invoice_date
     FROM public.erp_invoice_lines l
-    JOIN public.erp_import_batches b ON b.id = l.batch_id AND b.status <> 'rejected'
-   WHERE l.company_id = p_company AND NOT l.is_internal AND l.doc_type = 'invoice' AND l.net_amount > 0
+    JOIN public.erp_import_batches b ON b.id = l.batch_id AND b.company_id = p_company AND b.status <> 'rejected'
+   WHERE public.erp_can_access(p_company)
+     AND l.company_id = p_company AND NOT l.is_internal AND l.doc_type = 'invoice' AND l.net_amount > 0
    ORDER BY 1, 2
 $$;
+REVOKE ALL ON FUNCTION public.forecast_source_orders(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.forecast_source_orders(uuid) TO authenticated;
 
 -- The batches a run would use (not rejected) and whether each is reconciled.
 CREATE OR REPLACE FUNCTION public.forecast_source_batches(p_company uuid)
 RETURNS TABLE (id uuid, file_name text, status text, period_from date, period_to date, row_count integer)
-LANGUAGE sql STABLE SET search_path = public
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
   SELECT b.id, b.file_name, b.status, b.period_from, b.period_to, b.row_count
     FROM public.erp_import_batches b
-   WHERE b.company_id = p_company AND b.status <> 'rejected' AND b.row_count > 0
+   WHERE public.erp_can_access(p_company)
+     AND b.company_id = p_company AND b.status <> 'rejected' AND b.row_count > 0
    ORDER BY b.period_from
 $$;
+REVOKE ALL ON FUNCTION public.forecast_source_batches(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.forecast_source_batches(uuid) TO authenticated;
 
 -- Contacts RLS shows a manager his own customers only, so the names / owners /
