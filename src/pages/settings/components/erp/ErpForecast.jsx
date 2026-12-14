@@ -1,0 +1,365 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useLanguage } from "../../../../i18n";
+import Term from "../../../../components/dictionary/Term";
+import { runSimpleForecast, STATUS, METHOD_NOTES } from "../../../../utils/forecastSimple";
+import { exportToExcel } from "../../../../utils/exportUtils";
+import { companyUsers } from "../../../../services/erpService";
+import {
+  loadForecastInputs, listRuns, runDetail, saveRun, lockRun, deleteRun, divisionNames,
+} from "../../../../services/forecastSimpleService";
+import { Btn, Note, Section, Table, Td, SAR, pctText, monthLabel, dayLabel } from "./ui";
+
+/**
+ * SETTINGS → ERP DATA → FORECAST (session 51 — Blind forecast, phase 1, the
+ * simple model). Admin, director and head.
+ *
+ * Run forecast computes the model in the browser (utils/forecastSimple.js) from
+ * the company's ERP lines (every batch not rejected) and saves it as a PREVIEW
+ * run; a re-run replaces the month's preview. Lock is allowed only when every
+ * batch the run used is reconciled; the database refuses anything else and a
+ * locked run never changes (migrations/forecast_phase1.sql).
+ */
+const STATUS_AR = { active: "نشط", at_risk: "معرّض للخطر", lapsed: "منقطع", lost: "مفقود", sparse: "متقطع" };
+const SOURCE_LABEL = {
+  list: ["List", "القائمة"], erp_fallback: ["ERP fallback", "سعر ERP بديل"], mixed: ["List + ERP fallback", "القائمة + ERP بديل"], none: ["—", "—"],
+};
+const LEVEL_LABEL = { company: ["Company", "الشركة"], division: ["Division", "القسم"], salesman: ["Salesman", "المندوب"] };
+const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; };
+const n0 = (x) => SAR(x, 0);
+const n2 = (x) => (x == null ? "—" : Number(x).toFixed(2));
+const pctOrDash = (x) => (x == null ? "—" : pctText(x));
+const SHOW = 100;
+
+export default function ErpForecast({ companyId, companyName, canRun }) {
+  const { language } = useLanguage();
+  const L = (en, ar) => (language === "ar" ? ar : en);
+  const [runs, setRuns] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [names, setNames] = useState({ users: {}, divisions: {} });
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [q, setQ] = useState("");
+  const [limit, setLimit] = useState(SHOW);
+
+  const loadRuns = useCallback(async (pick) => {
+    setError("");
+    try {
+      const r = await listRuns(companyId);
+      setRuns(r);
+      setSelected((cur) => pick || (cur && r.find((x) => x.id === cur) ? cur : r[0]?.id || null));
+    } catch (e) { setError(e.message); setRuns([]); }
+  }, [companyId]);
+  useEffect(() => { loadRuns(); }, [loadRuns]);
+  useEffect(() => {
+    companyUsers(companyId).then((u) => setNames((n) => ({ ...n, users: Object.fromEntries(u.map((x) => [x.id, x.full_name || x.email])) }))).catch(() => {});
+    divisionNames(companyId).then((d) => setNames((n) => ({ ...n, divisions: d }))).catch(() => {});
+  }, [companyId]);
+  useEffect(() => {
+    setDetail(null); setLimit(SHOW);
+    if (!selected) return;
+    let alive = true;
+    runDetail(selected).then((d) => { if (alive) setDetail(d); }).catch((e) => { if (alive) setError(e.message); });
+    return () => { alive = false; };
+  }, [selected]);
+
+  const run = runs?.find((r) => r.id === selected) || null;
+  const S = run?.summary || {};
+  const notReconciled = (S.batches || []).some((b) => b.status !== "reconciled");
+
+  const doRun = async () => {
+    setBusy(L("Reading ERP lines…", "قراءة بنود ERP…")); setError("");
+    try {
+      const inputs = await loadForecastInputs(companyId);
+      if (!inputs.rows.length) throw new Error(L("There are no ERP lines for this company.", "لا توجد بنود ERP لهذه الشركة."));
+      setBusy(L("Computing the forecast and the back-test…", "حساب التوقع والاختبار الرجعي…"));
+      await new Promise((r) => setTimeout(r, 20));
+      const result = runSimpleForecast(inputs);
+      setBusy(L("Saving the run…", "حفظ التشغيل…"));
+      const saved = await saveRun({ companyId, runMonth: thisMonth(), batches: inputs.batches, result,
+        onProgress: (d, t) => setBusy(L(`Saving the run… ${d} / ${t}`, `حفظ التشغيل… ${d} / ${t}`)) });
+      await loadRuns(saved.id);
+    } catch (e) { setError(e.message); } finally { setBusy(""); }
+  };
+  const doLock = async () => {
+    setBusy(L("Locking…", "جارٍ القفل…")); setError("");
+    try { await lockRun(run.id); await loadRuns(run.id); } catch (e) { setError(e.message); } finally { setBusy(""); }
+  };
+  const doDelete = async (id) => {
+    setBusy(L("Deleting…", "جارٍ الحذف…")); setError("");
+    try { await deleteRun(id); await loadRuns(); } catch (e) { setError(e.message); } finally { setBusy(""); }
+  };
+
+  // Customer × product group rows of the selected run.
+  const ownerName = useCallback((l) => (l.owner_id ? (names.users[l.owner_id] || L("Salesman", "مندوب")) : L("Unassigned", "غير مُسنَد")), [names, language]); // eslint-disable-line react-hooks/exhaustive-deps
+  const divName = useCallback((id) => (id ? (names.divisions[id] || L("Division", "قسم")) : L("Unassigned", "غير مُسنَد")), [names, language]); // eslint-disable-line react-hooks/exhaustive-deps
+  const combos = useMemo(() => {
+    if (!detail) return [];
+    const m = new Map();
+    detail.lines.forEach((l) => {
+      const k = `${l.customer_key}\u0001${l.product_group}`;
+      if (!m.has(k)) m.set(k, { ...l, months: [] });
+      m.get(k).months.push(l);
+    });
+    return [...m.values()].map((c) => {
+      c.months.sort((a, b) => String(a.target_month).localeCompare(String(b.target_month)));
+      const first3 = c.months.slice(0, 3);
+      const sources = new Set(c.months.map((x) => x.value_source).filter((s) => s !== "none"));
+      return {
+        ...c,
+        next3qty: first3.reduce((a, x) => a + Number(x.qty), 0),
+        next3value: first3.reduce((a, x) => a + Number(x.value), 0),
+        year: c.months.reduce((a, x) => a + Number(x.value), 0),
+        source: sources.size > 1 ? "mixed" : [...sources][0] || "none",
+      };
+    }).sort((a, b) => b.year - a.year);
+  }, [detail]);
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!s) return combos;
+    return combos.filter((c) => [c.customer_name, c.customer_key, c.product_group, ownerName(c), STATUS[c.status]?.label, STATUS_AR[c.status]]
+      .some((x) => String(x || "").toLowerCase().includes(s)));
+  }, [combos, q, ownerName]);
+
+  // Totals by division and salesman with their own likely range.
+  const byLevel = useMemo(() => {
+    if (!detail) return [];
+    const p80 = new Map(detail.backtest.filter((b) => b.measure === "value").map((b) => [`${b.level}|${b.level_id || ""}`, b.p80_abs_error]));
+    const agg = new Map();
+    detail.lines.forEach((l) => {
+      [["division", l.division_id], ["salesman", l.owner_id]].forEach(([lv, id]) => {
+        const k = `${lv}|${id || ""}`;
+        const e = agg.get(k) || { level: lv, id, qty: 0, value: 0 };
+        e.qty += Number(l.qty); e.value += Number(l.value); agg.set(k, e);
+      });
+    });
+    return [...agg.entries()].map(([k, e]) => {
+      const r = p80.get(k);
+      return { ...e, r, low: r == null ? null : e.value * (1 - r), high: r == null ? null : e.value * (1 + r) };
+    }).sort((a, b) => (a.level === b.level ? b.value - a.value : a.level === "division" ? -1 : 1));
+  }, [detail]);
+
+  const exportRun = () => {
+    if (!detail || !run) return;
+    const st = (s) => STATUS[s]?.label || s;
+    exportToExcel([
+      { name: "Summary", data: [
+        { Item: "Company", Value: companyName },
+        { Item: "Run month", Value: String(run.run_month).slice(0, 7) },
+        { Item: "Data through", Value: String(run.data_through).slice(0, 7) },
+        { Item: "Status", Value: run.status === "locked" ? "Locked" : (notReconciled ? "Preview — not reconciled" : "Preview") },
+        { Item: "Model", Value: run.model },
+        { Item: "Next 12 months quantity", Value: Math.round(S.total_qty || 0) },
+        { Item: "Next 12 months value (SAR)", Value: Math.round(S.total_value || 0) },
+        { Item: "Share of value from ERP fallback prices", Value: pctText(S.fallback_share) },
+        ...Object.entries(S.status_counts || {}).map(([k, v]) => ({ Item: `Customers ${st(k)}`, Value: v })),
+        { Item: "Not matched customers", Value: S.not_matched?.customers ?? 0 },
+        { Item: "Not matched value (SAR)", Value: Math.round(S.not_matched?.value || 0) },
+        { Item: "Customers whose owner is inactive (in Unassigned)", Value: S.inactive_owner_customers ?? 0 },
+        { Item: "Ignored ERP codes left out", Value: S.ignored_codes ?? 0 },
+        { Item: "Ignored codes' net sales, last 12 months (SAR, left out)", Value: Math.round(S.ignored_net_last12 || 0) },
+        ...(S.batches || []).map((b) => ({ Item: `Batch ${b.file_name}`, Value: `${b.status} (${dayLabel(b.period_from)} – ${dayLabel(b.period_to)})` })),
+        ...METHOD_NOTES.map((t, i) => ({ Item: `Method note ${i + 1}`, Value: t })),
+      ] },
+      { name: "Next 12 months", data: (S.next12 || []).map((m) => ({
+        Month: m.month, Quantity: Math.round(m.qty), "Qty low": Math.round(m.qty_low), "Qty high": Math.round(m.qty_high),
+        "Value SAR": Math.round(m.value), "Value low": Math.round(m.low), "Value high": Math.round(m.high),
+      })) },
+      { name: "Back-test", data: detail.backtest.map((b) => ({
+        Level: b.level, Name: b.level_name, Measure: b.measure, "Model WAPE": b.model_wape, "Model bias": b.model_bias,
+        "Same month last year WAPE": b.bench_wape, "Same month last year bias": b.bench_bias, "P80 abs error": b.p80_abs_error, "Actual total": b.actual_total,
+      })) },
+      { name: "By level", data: byLevel.map((e) => ({
+        Level: e.level, Name: e.level === "division" ? divName(e.id) : (e.id ? (names.users[e.id] || e.id) : "Unassigned"),
+        Quantity: Math.round(e.qty), "Value SAR": Math.round(e.value), Low: e.low == null ? "" : Math.round(e.low), High: e.high == null ? "" : Math.round(e.high),
+      })) },
+      { name: "Customer x group", data: detail.lines.map((l) => ({
+        Customer: l.customer_name, "ERP key": l.customer_key, Matched: l.match_status === "matched" ? "Yes" : "Not matched",
+        "Product group": l.product_group, Month: String(l.target_month).slice(0, 7), Quantity: Number(l.qty), "Value SAR": Number(l.value),
+        Low: Number(l.low), High: Number(l.high), "Value source": SOURCE_LABEL[l.value_source]?.[0] || l.value_source,
+        Base: Number(l.base), "Month factor": Number(l.month_factor), Trend: Number(l.trend), Status: st(l.status), "Status factor": Number(l.status_factor),
+        Owner: l.owner_id ? (names.users[l.owner_id] || l.owner_id) : "Unassigned", "Owner note": l.owner_note || "", Division: divName(l.division_id),
+      })) },
+      { name: "Month factors", data: detail.factors.map((f) => ({ "Product group": f.product_group || "(company)", Month: f.month_no, Factor: Number(f.factor), "Months used": f.months_used })) },
+    ], `Forecast_${(companyName || "company").replace(/\W+/g, "_")}_${String(run.run_month).slice(0, 7)}`);
+  };
+
+  const bt = (detail?.backtest || []);
+  return (
+    <div className="space-y-6" data-testid="erp-forecast">
+      <Section title={L("Forecast — simple model", "التوقع — النموذج البسيط")}
+        sub={L("Per customer and product group: Base level × Month factor × Trend × Status, quantity first, valued at the price list. 12 months ahead from the last month of ERP data.",
+          "لكل عميل ومجموعة منتجات: المستوى الأساسي × عامل الشهر × الاتجاه × الحالة، الكمية أولاً، مقيّمة بقائمة الأسعار. 12 شهراً بعد آخر شهر من بيانات ERP.")}
+        right={canRun && <Btn onClick={doRun} disabled={!!busy} data-testid="fc-run">{L("Run forecast", "تشغيل التوقع")}</Btn>}>
+        {busy && <Note tone="info" data-testid="fc-busy">{busy}</Note>}
+        {error && <Note tone="error" data-testid="fc-error">{error}</Note>}
+        {!runs ? <p className="text-sm text-gray-500">{L("Loading…", "جارٍ التحميل…")}</p> : runs.length === 0 ? (
+          <Note tone="info" data-testid="fc-none">{L("No forecast run yet. Run forecast makes a preview from the ERP batches that are not rejected.", "لا يوجد تشغيل بعد. زر تشغيل التوقع يُنشئ معاينة من دفعات ERP غير المرفوضة.")}</Note>
+        ) : (
+          <Table testid="fc-runs" head={[L("Run month", "شهر التشغيل"), L("Data through", "البيانات حتى"), L("Status", "الحالة"), { label: L("Next 12 months, SAR", "الأشهر الـ12 القادمة، ريال"), right: true }, L("Made", "أُنشئ"), ""]}>
+            {runs.map((r) => {
+              const pending = (r.summary?.batches || []).filter((b) => b.status !== "reconciled").length;
+              return (
+                <tr key={r.id} data-testid="fc-run-row" className={r.id === selected ? "bg-blue-50" : ""}>
+                  <Td>{monthLabel(r.run_month)}</Td>
+                  <Td>{monthLabel(r.data_through)}</Td>
+                  <Td>{r.status === "locked"
+                    ? <span className="text-emerald-700 font-medium">{L("Locked", "مقفل")} · {dayLabel(r.locked_at)}</span>
+                    : <span className="text-amber-700">{L("Preview", "معاينة")}{pending ? L(` · ${pending} batch(es) not reconciled`, ` · ${pending} دفعة غير مسوّاة`) : ""}</span>}</Td>
+                  <Td right>{n0(r.summary?.total_value)}</Td>
+                  <Td className="text-xs text-gray-500">{dayLabel(r.created_at)}</Td>
+                  <Td>
+                    <div className="flex gap-3">
+                      <Btn kind="link" onClick={() => setSelected(r.id)} data-testid="fc-view">{L("View", "عرض")}</Btn>
+                      {canRun && r.status === "preview" && <Btn kind="link" className="text-red-700" disabled={!!busy} onClick={() => doDelete(r.id)} data-testid="fc-delete">{L("Delete", "حذف")}</Btn>}
+                    </div>
+                  </Td>
+                </tr>
+              );
+            })}
+          </Table>
+        )}
+      </Section>
+
+      {run && (
+        <div className="space-y-6" data-testid="fc-detail">
+          {run.status === "preview" && notReconciled && (
+            <Note tone="warn" data-testid="fc-banner"><span className="font-semibold">{L("Not reconciled — preview only.", "غير مسوّاة — معاينة فقط.")}</span>{" "}
+              {L("This run uses ERP batches that Finance has not reconciled with the trial balance. It cannot be locked until every batch is reconciled.",
+                "يستخدم هذا التشغيل دفعات ERP لم تسوِّها المالية مع ميزان المراجعة. لا يمكن قفله حتى تُسوّى جميع الدفعات.")}</Note>
+          )}
+          {run.status === "locked" && <Note tone="ok" data-testid="fc-locked">{L("Locked: this run can never be changed or deleted.", "مقفل: لا يمكن تعديل هذا التشغيل أو حذفه أبداً.")}</Note>}
+          <div className="flex flex-wrap gap-2">
+            {canRun && run.status === "preview" && (
+              <Btn onClick={doLock} disabled={!!busy || notReconciled} data-testid="fc-lock"
+                title={notReconciled ? L("Every batch must be reconciled first", "يجب تسوية جميع الدفعات أولاً") : ""}>{L("Lock this run", "قفل هذا التشغيل")}</Btn>
+            )}
+            <Btn kind="secondary" onClick={exportRun} disabled={!detail} data-testid="fc-export">{L("Export to Excel", "تصدير إلى Excel")}</Btn>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="fc-tiles">
+            {[
+              [L("Next 12 months, quantity", "الأشهر الـ12 القادمة، الكمية"), n0(S.total_qty)],
+              [L("Next 12 months, SAR", "الأشهر الـ12 القادمة، ريال"), n0(S.total_value)],
+              [L("Value from ERP fallback prices", "القيمة من أسعار ERP البديلة"), pctText(S.fallback_share)],
+              [L("Not matched", "غير مطابق"), `${S.not_matched?.customers ?? 0} · ${n0(S.not_matched?.value)}`],
+            ].map(([k, v]) => (
+              <div key={k} className="border border-gray-200 rounded-md p-3">
+                <div className="text-xs text-gray-500">{k}</div>
+                <div className="text-lg font-semibold tabular-nums text-gray-900">{v}</div>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-gray-600" data-testid="fc-status-counts">
+            <Term id="fc_status">{L("Status", "الحالة")}</Term>{": "}
+            {Object.entries(S.status_counts || {}).map(([k, v]) => `${language === "ar" ? STATUS_AR[k] : STATUS[k]?.label} ${v}`).join(" · ")}
+            {S.inactive_owner_customers ? L(` · ${S.inactive_owner_customers} customers of ${S.inactive_owners} inactive owner(s) are under Unassigned`, ` · ${S.inactive_owner_customers} عميلاً لـ ${S.inactive_owners} مالك(ين) غير نشط ضمن غير مُسنَد`) : ""}
+          </p>
+
+          <Section title={L("Back-test", "الاختبار الرجعي")}
+            sub={L(`Each of the last ${S.backtest_months || 12} complete months forecast again from the data before it, against what was invoiced. Benchmark: same month last year.`,
+              `كل شهر من آخر ${S.backtest_months || 12} شهراً مكتملاً يُتوقع من جديد من البيانات السابقة له، مقارنة بما فوتر. المعيار: نفس الشهر من العام الماضي.`)}>
+            {!detail ? <p className="text-sm text-gray-500">{L("Loading…", "جارٍ التحميل…")}</p> : (
+              <Table testid="fc-backtest" head={[L("Level", "المستوى"), L("Name", "الاسم"), L("Measure", "المقياس"),
+                { label: <><Term id="fc_wape">WAPE</Term> {L("model", "النموذج")}</>, right: true },
+                { label: <><Term id="fc_bias">{L("Bias", "الانحياز")}</Term> {L("model", "النموذج")}</>, right: true },
+                { label: L("WAPE same month LY", "WAPE نفس الشهر العام الماضي"), right: true },
+                { label: L("Bias same month LY", "الانحياز نفس الشهر العام الماضي"), right: true },
+                { label: <Term id="fc_likely_range">{L("Range ±", "النطاق ±")}</Term>, right: true }]}>
+                {bt.map((b) => (
+                  <tr key={b.id} data-testid="fc-bt-row">
+                    <Td>{L(...LEVEL_LABEL[b.level])}</Td>
+                    <Td>{b.level === "company" ? companyName : b.level === "division" ? divName(b.level_id) : (b.level_id ? (names.users[b.level_id] || b.level_name) : L("Unassigned", "غير مُسنَد"))}</Td>
+                    <Td>{b.measure === "qty" ? L("Quantity", "الكمية") : L("Value", "القيمة")}</Td>
+                    <Td right className={b.model_wape != null && b.bench_wape != null && Number(b.model_wape) <= Number(b.bench_wape) ? "text-emerald-700" : ""}>{pctOrDash(b.model_wape)}</Td>
+                    <Td right>{pctOrDash(b.model_bias)}</Td>
+                    <Td right>{pctOrDash(b.bench_wape)}</Td>
+                    <Td right>{pctOrDash(b.bench_bias)}</Td>
+                    <Td right>{pctOrDash(b.p80_abs_error)}</Td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </Section>
+
+          <Section title={L("Next 12 months", "الأشهر الـ12 القادمة")} sub={L("Company total by month with its likely range.", "إجمالي الشركة بالشهر مع النطاق المرجّح.")}>
+            <Table testid="fc-next12" head={[L("Month", "الشهر"), { label: L("Quantity", "الكمية"), right: true }, { label: L("SAR", "ريال"), right: true },
+              { label: <Term id="fc_likely_range">{L("Likely range, SAR", "النطاق المرجّح، ريال")}</Term>, right: true }]}>
+              {(S.next12 || []).map((m) => (
+                <tr key={m.month} data-testid="fc-next12-row">
+                  <Td>{monthLabel(m.month)}</Td><Td right>{n0(m.qty)}</Td><Td right>{n0(m.value)}</Td><Td right>{n0(m.low)} – {n0(m.high)}</Td>
+                </tr>
+              ))}
+            </Table>
+          </Section>
+
+          <Section title={L("By division and salesman", "حسب القسم والمندوب")} sub={L("Next 12 months. Owner = the customer's current CRM owner; inactive owners and unmatched customers are Unassigned.", "الأشهر الـ12 القادمة. المالك = مالك العميل الحالي في النظام؛ الملاك غير النشطين والعملاء غير المطابقين ضمن غير مُسنَد.")}>
+            <Table testid="fc-levels" head={[L("Level", "المستوى"), L("Name", "الاسم"), { label: L("Quantity", "الكمية"), right: true }, { label: L("SAR", "ريال"), right: true },
+              { label: <Term id="fc_likely_range">{L("Likely range, SAR", "النطاق المرجّح، ريال")}</Term>, right: true }]}>
+              {byLevel.map((e) => (
+                <tr key={`${e.level}${e.id}`} data-testid="fc-level-row">
+                  <Td>{L(...LEVEL_LABEL[e.level])}</Td>
+                  <Td>{e.level === "division" ? divName(e.id) : ownerName({ owner_id: e.id })}</Td>
+                  <Td right>{n0(e.qty)}</Td><Td right>{n0(e.value)}</Td>
+                  <Td right>{e.low == null ? "—" : `${n0(e.low)} – ${n0(e.high)}`}</Td>
+                </tr>
+              ))}
+            </Table>
+          </Section>
+
+          <Section title={L("Customer × product group", "العميل × مجموعة المنتجات")}
+            sub={L(`${combos.length} rows, largest first.`, `${combos.length} صفاً، الأكبر أولاً.`)}
+            right={<input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(SHOW); }} placeholder={L("Search customer, group, owner, status", "ابحث عن عميل أو مجموعة أو مالك أو حالة")}
+              className="px-2 py-1 text-sm border border-gray-300 rounded-md min-w-[16rem]" data-testid="fc-search" />}>
+            <Table testid="fc-lines" head={[L("Customer", "العميل"), L("Product group", "مجموعة المنتجات"),
+              <Term id="fc_status" key="s">{L("Status", "الحالة")}</Term>,
+              { label: <Term id="fc_base_level">{L("Base level", "المستوى الأساسي")}</Term>, right: true },
+              { label: <Term id="fc_trend">{L("Trend", "الاتجاه")}</Term>, right: true },
+              { label: L("Next 3 months, qty", "الأشهر الـ3 القادمة، كمية"), right: true },
+              { label: L("Next 3 months, SAR", "الأشهر الـ3 القادمة، ريال"), right: true },
+              L("Value source", "مصدر القيمة"), L("Owner", "المالك")]}>
+              {shown.slice(0, limit).map((c) => (
+                <tr key={`${c.customer_key}|${c.product_group}`} data-testid="fc-line-row">
+                  <Td>
+                    <div className="font-medium text-gray-900">{c.customer_name}</div>
+                    <div className="text-xs text-gray-500">{c.customer_key}
+                      {c.match_status !== "matched" && <span className="ms-2 px-1.5 rounded bg-amber-100 text-amber-800" data-testid="fc-not-matched">
+                        {L("Not matched", "غير مطابق")}</span>}
+                    </div>
+                  </Td>
+                  <Td>{c.product_group}</Td>
+                  <Td>{language === "ar" ? STATUS_AR[c.status] : STATUS[c.status]?.label}<span className="text-xs text-gray-500"> ×{Number(c.status_factor)}</span></Td>
+                  <Td right>{n2(c.base)}</Td>
+                  <Td right>{n2(c.trend)}</Td>
+                  <Td right>{n0(c.next3qty)}</Td>
+                  <Td right>{n0(c.next3value)}</Td>
+                  <Td>{L(...(SOURCE_LABEL[c.source] || ["—", "—"]))}</Td>
+                  <Td>{ownerName(c)}{c.owner_note === "inactive_owner" && <span className="text-xs text-gray-500">{L(" (owner inactive)", " (المالك غير نشط)")}</span>}</Td>
+                </tr>
+              ))}
+            </Table>
+            {shown.length > limit && <Btn kind="link" onClick={() => setLimit((n) => n + SHOW)}>{L(`Show more (${shown.length - limit})`, `عرض المزيد (${shown.length - limit})`)}</Btn>}
+          </Section>
+
+          <details className="text-xs text-gray-600" data-testid="fc-notes">
+            <summary className="cursor-pointer">{L("How this run was made", "كيف أُنشئ هذا التشغيل")} — <Term id="fc_month_factor">{L("Month factor", "عامل الشهر")}</Term></summary>
+            <ul className="list-disc ps-5 mt-2 space-y-1">{(S.notes || METHOD_NOTES).map((t) => <li key={t}>{t}</li>)}</ul>
+            {detail && (
+              <div className="mt-3 overflow-x-auto">
+                <table className="text-xs min-w-[640px]" data-testid="fc-factors">
+                  <thead><tr><th className="text-left pe-3">{L("Group", "المجموعة")}</th>{Array.from({ length: 12 }, (_, i) => <th key={i} className="px-1 text-right">{i + 1}</th>)}</tr></thead>
+                  <tbody>
+                    {[...new Set(detail.factors.map((f) => f.product_group || ""))].map((g) => (
+                      <tr key={g}><td className="pe-3">{g || L("(company)", "(الشركة)")}</td>
+                        {detail.factors.filter((f) => (f.product_group || "") === g).map((f) => <td key={f.month_no} className="px-1 text-right tabular-nums">{n2(f.factor)}</td>)}</tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </details>
+        </div>
+      )}
+    </div>
+  );
+}
