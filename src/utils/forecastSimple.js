@@ -20,6 +20,9 @@
  */
 
 export const MODEL = 'simple_v1';
+// Revision inside simple_v1, kept in the run's summary (the model column only allows 'simple_v1').
+// Session 51b: ranges floored at 0; division by customer → product group → owner → Unassigned.
+export const MODEL_REV = '51b';
 export const ONE_OFF_CAP = 3;            // a month above 3× the average order month counts at 3×
 export const FACTOR_MONTHS = 36;         // month factors from up to 36 months
 export const GROUP_FACTOR_MIN_MONTHS = 24;
@@ -51,9 +54,11 @@ export const METHOD_NOTES = [
   'A product group\'s price for a customer uses its own material mix of the last 12 months; with no purchase in 12 months, its whole history; with none, the company mix of that group.',
   'ERP fallback price = net amount ÷ quantity of the material over its last 3 months with invoices (credit notes included in those months).',
   'Back-test WAPE and bias are measured on each level\'s monthly totals (company, each division, each salesman), one month ahead, over the last 12 complete months.',
-  'The likely range of a customer line uses its salesman\'s value error (Unassigned when it has none); company, division and salesman totals use their own.',
+  'The likely range of a customer line uses its salesman\'s value error (Unassigned when it has none); company, division and salesman totals use their own error applied to their own total, never a sum of line ranges.',
+  'A likely range never goes below 0: low = the larger of 0 and value × (1 − error).',
   'Customer × product groups with nothing forecast in any of the 12 months are not stored.',
-  'No product group has a division in the CRM, and the ERP tables hold no customer master salesman: unmatched customers are "Unassigned" for both.',
+  'Division of a customer × product group: the customer\'s division (an export customer → Export); else the product group\'s division from the company\'s list; else the owner\'s primary division; else Unassigned. The back-test uses the same rule.',
+  'The ERP tables hold no customer master salesman: unmatched customers are "Unassigned" as salesman.',
 ];
 
 // ── months as integers ─────────────────────────────────────────────────────────
@@ -85,6 +90,52 @@ export const percentile = (arr, p) => {
   return s[lo] + (s[hi] - s[lo]) * (r - lo);
 };
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+/** Likely range of a value with a relative error r: { low ≥ 0, high }. No error → null range. */
+export const rangeOf = (value, r) => (r == null || !Number.isFinite(Number(r))
+  ? { low: null, high: null }
+  : { low: Math.max(0, value * (1 - r)), high: value * (1 + r) });
+
+/**
+ * Division of one customer × product group (session 51b), in this order:
+ *   1. the customer's division (customer_division_for: export → Export, else its own)
+ *   2. the product group's division from the company's list
+ *   3. the owner's primary division
+ *   4. Unassigned (null)
+ * groupDivisions: Map product_group → { id, name }; ownerDivisions: Map owner_id → { id, name }.
+ */
+export function divisionFor(k, group, groupDivisions, ownerDivisions) {
+  if (k.divisionId) return { id: k.divisionId, name: k.divisionName || null, source: 'customer' };
+  const g = groupDivisions && groupDivisions.get(String(group || '').trim());
+  if (g && g.id) return { id: g.id, name: g.name || null, source: 'group' };
+  const ownerId = k.ownerId || k.inactiveOwnerId || null;
+  const o = ownerId && ownerDivisions ? ownerDivisions.get(ownerId) : null;
+  if (o && o.id) return { id: o.id, name: o.name || null, source: 'owner' };
+  return { id: null, name: null, source: 'none' };
+}
+
+const toMap = (x) => (x instanceof Map ? x : new Map(Object.entries(x || {})));
+
+/**
+ * Totals of a run's lines by division and by salesman, each with the likely
+ * range of ITS OWN back-test error applied to ITS OWN total (never a sum of the
+ * lines' ranges). backtest: rows with level, level_id, measure, p80_abs_error.
+ */
+export function levelTotals(lines, backtest) {
+  const p80 = new Map((backtest || []).filter((b) => b.measure === 'value').map((b) => [`${b.level}|${b.level_id || ''}`, b.p80_abs_error]));
+  const agg = new Map();
+  (lines || []).forEach((l) => {
+    [['division', l.division_id], ['salesman', l.owner_id]].forEach(([lv, id]) => {
+      const k = `${lv}|${id || ''}`;
+      const e = agg.get(k) || { level: lv, id: id || null, qty: 0, value: 0 };
+      e.qty += Number(l.qty) || 0; e.value += Number(l.value) || 0; agg.set(k, e);
+    });
+  });
+  return [...agg.entries()].map(([k, e]) => {
+    const r = p80.has(k) && p80.get(k) != null ? Number(p80.get(k)) : null;
+    return { ...e, r, ...rangeOf(e.value, r) };
+  }).sort((a, b) => (a.level === b.level ? b.value - a.value : a.level === 'division' ? -1 : 1));
+}
 
 // ── 1. customers: codes → customer keys ─────────────────────────────────────────
 function buildCustomers(rows, meta) {
@@ -414,7 +465,10 @@ function errorStats(months) {
  *   dataThrough optional 'YYYY-MM-01' (default: the last month with data)
  * @returns {{ dataThrough, horizon, lines, monthFactors, backtest, summary }}
  */
-export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], flags = [], prices = [], meta = [], dataThrough = null } = {}) {
+export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], flags = [], prices = [], meta = [], dataThrough = null,
+  groupDivisions = null, ownerDivisions = null } = {}) {
+  const gDiv = toMap(groupDivisions);
+  const oDiv = toMap(ownerDivisions);
   // Ignored codes are left out entirely (history, factors, back-test, forecast).
   const ignoredCodes = new Set(allRows.filter((r) => r.ignored).map((r) => String(r.customer_code)));
   const rows = allRows.filter((r) => !r.ignored);
@@ -433,13 +487,17 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
   ordersByKey.forEach((set, k) => ordersByKey.set(k, [...set].sort((a, b) => a - b)));
   const ctx = { hist, flags: flagIndex(flags), ordersByKey, keys, listPrice: priceIndex(prices) };
 
-  const levelOf = (k) => ({
+  const levelOf = (k, group) => {
+    const d = divisionFor(k, group, gDiv, oDiv);
+    return {
     company: 'company',
-    division: k.divisionId || null,
-    divisionName: k.divisionName || 'Unassigned',
+    division: d.id,
+    divisionName: d.id ? (d.name || 'Division') : 'Unassigned',
+    divisionSource: d.source,
     salesman: k.ownerId || null,
     salesmanName: k.ownerId ? (k.ownerName || 'Salesman') : 'Unassigned',
-  });
+    };
+  };
 
   // ── back-test: each of the last 12 complete months, one month ahead ──
   const btAgg = new Map(); // level|id|measure → { level, id, name, measure, months: Map(idx → {actual, model, bench}) }
@@ -461,7 +519,7 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
       const fq = m.forecastQty(s, M);
       const fv = fq ? fq * m.priceFor(s, M).perUnit : 0;
       if (!act.qty && !act.net && !fq && !ly.qty && !ly.net) return;
-      const L = levelOf(k);
+      const L = levelOf(k, s.group);
       [['company', null, 'Company'], ['division', L.division, L.divisionName], ['salesman', L.salesman, L.salesmanName]].forEach(([lv, id, name]) => {
         addBt(lv, id, name, 'qty', M, act.qty, fq, ly.qty);
         addBt(lv, id, name, 'value', M, act.net, fv, ly.net);
@@ -493,7 +551,9 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
     }
     if (!months.some((x) => x.qty > 0)) return;
     const r = p80('salesman', k.ownerId, 'value') ?? p80('salesman', null, 'value') ?? companyP80.value ?? 0;
+    const L = levelOf(k, s.group);
     months.forEach((x) => {
+      const rg = rangeOf(x.value, r);
       lines.push({
         customer_key: s.key,
         customer_name: k.crmName || k.name || s.key,
@@ -506,8 +566,8 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
         value: x.value,
         value_source: x.source,
         fallback_value: x.fallback,
-        low: x.value * (1 - r),
-        high: x.value * (1 + r),
+        low: rg.low,
+        high: rg.high,
         base: p.base,
         month_factor: x.mf,
         trend: p.trend,
@@ -516,8 +576,9 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
         owner_id: k.ownerId,
         owner_name: k.ownerId ? k.ownerName : null,
         owner_note: k.ownerNote,
-        division_id: k.divisionId,
-        division_name: k.divisionName,
+        division_id: L.division,
+        division_name: L.division ? L.divisionName : null,
+        division_source: L.divisionSource,
       });
     });
   });
@@ -535,11 +596,13 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
     const e = byMonth.get(l.target_month) || { month: l.target_month.slice(0, 7), qty: 0, value: 0 };
     e.qty += l.qty; e.value += l.value; byMonth.set(l.target_month, e);
   });
-  const next12 = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month)).map((e) => ({
-    ...e,
-    qty_low: e.qty * (1 - (companyP80.qty ?? 0)), qty_high: e.qty * (1 + (companyP80.qty ?? 0)),
-    low: e.value * (1 - (companyP80.value ?? 0)), high: e.value * (1 + (companyP80.value ?? 0)),
-  }));
+  const next12 = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month)).map((e) => {
+    const q = rangeOf(e.qty, companyP80.qty ?? 0);
+    const v = rangeOf(e.value, companyP80.value ?? 0);
+    return { ...e, qty_low: q.low, qty_high: q.high, low: v.low, high: v.high };
+  });
+  const divisionSources = { customer: 0, group: 0, owner: 0, none: 0 };
+  lines.forEach((l) => { divisionSources[l.division_source] += l.value; });
   const totalValue = lines.reduce((a, l) => a + l.value, 0);
   const totalFallback = lines.reduce((a, l) => a + l.fallback_value, 0);
   const statusCounts = { active: 0, at_risk: 0, lapsed: 0, lost: 0, sparse: 0 };
@@ -556,6 +619,9 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
   forecastKeys.forEach((key) => { const k = keys.get(key); if (k.ownerNote === 'inactive_owner') { inactiveCustomers += 1; inactiveOwners.add(k.inactiveOwnerId); } });
   const summary = {
     model: MODEL,
+    model_rev: MODEL_REV,
+    division_value_by_source: divisionSources,
+    group_divisions_used: gDiv.size,
     data_through: idxToMonth(D),
     first_month: idxToMonth(hist.minIdx),
     horizon_from: idxToMonth(c),
