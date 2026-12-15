@@ -1,5 +1,9 @@
 -- ============================================================================
--- NOT APPLIED. Written 2026-12-15 (session 51b — forecast fixes before the
+-- APPLIED 2026-12-15 to the live database (Supabase migration forecast_group_divisions),
+-- on the user's request. VERIFY: RLS on, 2 policies, 1 trigger; definer, authenticated yes,
+-- anon no; SQL editor 0 rows. Role test (rolled back): director 6 suggestions in 1.4 s, can
+-- save (stamped); manager reads, cannot save.
+-- Written 2026-12-15 (session 51b — forecast fixes before the
 -- director's review). Needs migrations/forecast_phase1.sql (applied 2026-12-14).
 --
 -- WHY: in the forecast most ERP lines have no division. Only Export customers
