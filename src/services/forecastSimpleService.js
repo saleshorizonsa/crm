@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from 'lib/supabase';
 import { chunk } from 'utils/erpImport';
 import { listSupplyFlags } from 'services/erpService';
-import { MODEL, runRows } from 'utils/forecastSimple';
+import { MODEL, MODEL_REV, runRows } from 'utils/forecastSimple';
 
 /**
  * BLIND FORECAST, PHASE 1 — the database side (session 51). Every read and
@@ -71,8 +71,50 @@ export async function importPrices(companyId, items, onProgress = () => {}) {
   return done;
 }
 
+// ── product group → division (session 51b, migrations/forecast_group_divisions.sql) ──
+// Until that file is applied the table is missing: { on: false } and the forecast
+// uses the customer's and the owner's division only.
+const missingTable = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || e.code === 'PGRST202' || e.code === '42883'
+  || /does not exist|could not find the (table|function)/i.test(e.message || ''));
+export async function listGroupDivisions(companyId) {
+  const { data, error } = await supabase.from('forecast_group_divisions')
+    .select('id, product_group, division_id, set_by, set_at').eq('company_id', companyId).order('product_group');
+  if (error) { if (missingTable(error)) return { on: false, rows: [] }; fail(error); }
+  return { on: true, rows: data || [] };
+}
+/** Set (divisionId) or clear (null) a product group's division. */
+export async function saveGroupDivision(companyId, productGroup, divisionId) {
+  if (!divisionId) {
+    const { error } = await supabase.from('forecast_group_divisions').delete().eq('company_id', companyId).eq('product_group', productGroup);
+    if (error) fail(error);
+    return null;
+  }
+  const { data, error } = await supabase.from('forecast_group_divisions')
+    .upsert({ company_id: companyId, product_group: productGroup, division_id: divisionId }, { onConflict: 'company_id,product_group' })
+    .select('id, product_group, division_id, set_by, set_at');
+  if (error) fail(error);
+  return (data || [])[0] || null;
+}
+/** Suggested division per product group (where most invoiced CRM deal value sits). [] when unavailable. */
+export async function groupDivisionSuggestions(companyId) {
+  const { data, error } = await supabase.rpc('forecast_group_division_suggestions', { p_company: companyId });
+  if (error) return [];
+  return data || [];
+}
+/** owner_id → { id, name }: each user's primary division (users.sales_division_id), this company's divisions only. */
+export async function ownerDivisionMap(companyId, divisions) {
+  const { data, error } = await supabase.from('users').select('id, sales_division_id').eq('company_id', companyId);
+  if (error) return new Map();
+  return new Map((data || []).filter((u) => u.sales_division_id && divisions[u.sales_division_id])
+    .map((u) => [u.id, { id: u.sales_division_id, name: divisions[u.sales_division_id] }]));
+}
+
 // ── what the model reads ────────────────────────────────────────────────────
 export async function loadForecastInputs(companyId) {
+  const divisions = await divisionNames(companyId);
+  const [groupList, ownerDivisions] = await Promise.all([listGroupDivisions(companyId), ownerDivisionMap(companyId, divisions)]);
+  const groupDivisions = new Map(groupList.rows.filter((g) => divisions[g.division_id])
+    .map((g) => [String(g.product_group).trim(), { id: g.division_id, name: divisions[g.division_id] }]));
   const [rows, orders, flags, prices, meta, batches] = await Promise.all([
     all(() => supabase.rpc('forecast_source_months', { p_company: companyId })),
     all(() => supabase.rpc('forecast_source_orders', { p_company: companyId })),
@@ -81,7 +123,7 @@ export async function loadForecastInputs(companyId) {
     all(() => supabase.rpc('forecast_customer_meta', { p_company: companyId })),
     all(() => supabase.rpc('forecast_source_batches', { p_company: companyId })),
   ]);
-  return { rows, orders, flags, prices, meta, batches };
+  return { rows, orders, flags, prices, meta, batches, groupDivisions, ownerDivisions };
 }
 
 // ── runs ────────────────────────────────────────────────────────────────────
@@ -104,8 +146,10 @@ export async function runDetail(runId) {
 
 /**
  * Save a computed run as a PREVIEW, then remove the company's older PREVIEW
- * runs of the same run month (a re-run replaces them; locked runs stay). If a
- * part fails the half-saved run is deleted again.
+ * runs of the same run month AND the same model revision (a re-run replaces
+ * them; locked runs stay; a preview made before a revision — e.g. before the
+ * session-51b fixes — stays for comparison). If a part fails the half-saved run
+ * is deleted again.
  */
 export async function saveRun({ companyId, runMonth, batches, result, onProgress = () => {} }) {
   const { data: run, error } = await supabase.from('forecast_runs').insert({
@@ -138,8 +182,10 @@ export async function saveRun({ companyId, runMonth, batches, result, onProgress
     await supabase.from('forecast_runs').delete().eq('id', run.id);
     throw e;
   }
-  await supabase.from('forecast_runs').delete()
+  const { data: same } = await supabase.from('forecast_runs').select('id, summary')
     .eq('company_id', companyId).eq('run_month', runMonth).eq('status', 'preview').neq('id', run.id);
+  const replace = (same || []).filter((r) => (r.summary?.model_rev || null) === MODEL_REV).map((r) => r.id);
+  if (replace.length) await supabase.from('forecast_runs').delete().in('id', replace).eq('status', 'preview');
   return run;
 }
 

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLanguage } from "../../../../i18n";
 import Term from "../../../../components/dictionary/Term";
-import { runSimpleForecast, STATUS, METHOD_NOTES } from "../../../../utils/forecastSimple";
+import { runSimpleForecast, STATUS, METHOD_NOTES, MODEL_REV, levelTotals } from "../../../../utils/forecastSimple";
+import ErpGroupDivisions from "./ErpGroupDivisions";
 import { exportToExcel } from "../../../../utils/exportUtils";
 import { companyUsers } from "../../../../services/erpService";
 import {
@@ -17,7 +18,8 @@ import { LostAction, ForecastStatusBadge } from "../../../../components/forecast
  *
  * Run forecast computes the model in the browser (utils/forecastSimple.js) from
  * the company's ERP lines (every batch not rejected) and saves it as a PREVIEW
- * run; a re-run replaces the month's preview. Lock is allowed only when every
+ * run; a re-run replaces the month's preview of the same model revision (a run
+ * made before the session-51b fixes stays, marked, for comparison). Lock is allowed only when every
  * batch the run used is reconciled; the database refuses anything else and a
  * locked run never changes (migrations/forecast_phase1.sql).
  */
@@ -31,6 +33,17 @@ const n0 = (x) => SAR(x, 0);
 const n2 = (x) => (x == null ? "—" : Number(x).toFixed(2));
 const pctOrDash = (x) => (x == null ? "—" : pctText(x));
 const SHOW = 100;
+// Never show a negative low (runs made before session 51b stored some).
+const floor0 = (x) => (x == null ? x : Math.max(0, Number(x)));
+/** Back-test bias in words. bias = (actual − forecast) ÷ actual: above 0 → the forecast was too low. */
+export const biasText = (x, language) => {
+  if (x == null || !Number.isFinite(Number(x))) return "—";
+  const v = Number(x);
+  const p = `${(Math.abs(v) * 100).toFixed(1)}%`;
+  if (Math.abs(v) < 0.0005) return language === "ar" ? "مطابق تقريباً" : "About right";
+  if (language === "ar") return v > 0 ? `التوقع أقل من الفعلي بـ ${p}` : `التوقع أعلى من الفعلي بـ ${p}`;
+  return v > 0 ? `Forecast too low by ${p}` : `Forecast too high by ${p}`;
+};
 
 export default function ErpForecast({ companyId, companyName, canRun }) {
   const { language } = useLanguage();
@@ -131,23 +144,8 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
       .some((x) => String(x || "").toLowerCase().includes(s)));
   }, [combos, q, ownerName]);
 
-  // Totals by division and salesman with their own likely range.
-  const byLevel = useMemo(() => {
-    if (!detail) return [];
-    const p80 = new Map(detail.backtest.filter((b) => b.measure === "value").map((b) => [`${b.level}|${b.level_id || ""}`, b.p80_abs_error]));
-    const agg = new Map();
-    detail.lines.forEach((l) => {
-      [["division", l.division_id], ["salesman", l.owner_id]].forEach(([lv, id]) => {
-        const k = `${lv}|${id || ""}`;
-        const e = agg.get(k) || { level: lv, id, qty: 0, value: 0 };
-        e.qty += Number(l.qty); e.value += Number(l.value); agg.set(k, e);
-      });
-    });
-    return [...agg.entries()].map(([k, e]) => {
-      const r = p80.get(k);
-      return { ...e, r, low: r == null ? null : e.value * (1 - r), high: r == null ? null : e.value * (1 + r) };
-    }).sort((a, b) => (a.level === b.level ? b.value - a.value : a.level === "division" ? -1 : 1));
-  }, [detail]);
+  // Totals by division and salesman, each with its OWN back-test error on its OWN total (never 0 or below).
+  const byLevel = useMemo(() => (detail ? levelTotals(detail.lines, detail.backtest) : []), [detail]);
 
   const exportRun = () => {
     if (!detail || !run) return;
@@ -158,7 +156,7 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
         { Item: "Run month", Value: String(run.run_month).slice(0, 7) },
         { Item: "Data through", Value: String(run.data_through).slice(0, 7) },
         { Item: "Status", Value: run.status === "locked" ? "Locked" : (notReconciled ? "Preview — not reconciled" : "Preview") },
-        { Item: "Model", Value: run.model },
+        { Item: "Model", Value: run.summary?.model_rev ? `${run.model} rev ${run.summary.model_rev}` : `${run.model} (before the 51b fixes)` },
         { Item: "Next 12 months quantity", Value: Math.round(S.total_qty || 0) },
         { Item: "Next 12 months value (SAR)", Value: Math.round(S.total_value || 0) },
         { Item: "Share of value from ERP fallback prices", Value: pctText(S.fallback_share) },
@@ -172,8 +170,8 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
         ...METHOD_NOTES.map((t, i) => ({ Item: `Method note ${i + 1}`, Value: t })),
       ] },
       { name: "Next 12 months", data: (S.next12 || []).map((m) => ({
-        Month: m.month, Quantity: Math.round(m.qty), "Qty low": Math.round(m.qty_low), "Qty high": Math.round(m.qty_high),
-        "Value SAR": Math.round(m.value), "Value low": Math.round(m.low), "Value high": Math.round(m.high),
+        Month: m.month, Quantity: Math.round(m.qty), "Qty low": Math.round(floor0(m.qty_low)), "Qty high": Math.round(m.qty_high),
+        "Value SAR": Math.round(m.value), "Value low": Math.round(floor0(m.low)), "Value high": Math.round(m.high),
       })) },
       { name: "Back-test", data: detail.backtest.map((b) => ({
         Level: b.level, Name: b.level_name, Measure: b.measure, "Model WAPE": b.model_wape, "Model bias": b.model_bias,
@@ -186,7 +184,7 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
       { name: "Customer x group", data: detail.lines.map((l) => ({
         Customer: l.customer_name, "ERP key": l.customer_key, Matched: l.match_status === "matched" ? "Yes" : "Not matched",
         "Product group": l.product_group, Month: String(l.target_month).slice(0, 7), Quantity: Number(l.qty), "Value SAR": Number(l.value),
-        Low: Number(l.low), High: Number(l.high), "Value source": SOURCE_LABEL[l.value_source]?.[0] || l.value_source,
+        Low: floor0(l.low), High: Number(l.high), "Value source": SOURCE_LABEL[l.value_source]?.[0] || l.value_source,
         Base: Number(l.base), "Month factor": Number(l.month_factor), Trend: Number(l.trend), Status: st(l.status), "Status factor": Number(l.status_factor),
         Owner: l.owner_id ? (names.users[l.owner_id] || l.owner_id) : "Unassigned", "Owner note": l.owner_note || "", Division: divName(l.division_id),
       })) },
@@ -215,7 +213,8 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
                   <Td>{monthLabel(r.data_through)}</Td>
                   <Td>{r.status === "locked"
                     ? <span className="text-emerald-700 font-medium">{L("Locked", "مقفل")} · {dayLabel(r.locked_at)}</span>
-                    : <span className="text-amber-700">{L("Preview", "معاينة")}{pending ? L(` · ${pending} batch(es) not reconciled`, ` · ${pending} دفعة غير مسوّاة`) : ""}</span>}</Td>
+                    : <span className="text-amber-700">{L("Preview", "معاينة")}{pending ? L(` · ${pending} batch(es) not reconciled`, ` · ${pending} دفعة غير مسوّاة`) : ""}</span>}
+                    {r.summary?.model_rev !== MODEL_REV && <div className="text-xs text-gray-500" data-testid="fc-run-old">{L("Made before the 51b fixes (ranges, divisions)", "أُنشئ قبل إصلاحات 51b (النطاقات، الأقسام)")}</div>}</Td>
                   <Td right>{n0(r.summary?.total_value)}</Td>
                   <Td className="text-xs text-gray-500">{dayLabel(r.created_at)}</Td>
                   <Td>
@@ -230,6 +229,9 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
           </Table>
         )}
       </Section>
+
+      <ErpGroupDivisions companyId={companyId} canEdit={canRun} divisions={names.divisions}
+        userName={(id) => (id ? (names.users[id] || L("a user", "مستخدم")) : "—")} />
 
       {run && (
         <div className="space-y-6" data-testid="fc-detail">
@@ -282,9 +284,9 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
                     <Td>{b.level === "company" ? companyName : b.level === "division" ? divName(b.level_id) : (b.level_id ? (names.users[b.level_id] || b.level_name) : L("Unassigned", "غير مُسنَد"))}</Td>
                     <Td>{b.measure === "qty" ? L("Quantity", "الكمية") : L("Value", "القيمة")}</Td>
                     <Td right className={b.model_wape != null && b.bench_wape != null && Number(b.model_wape) <= Number(b.bench_wape) ? "text-emerald-700" : ""}>{pctOrDash(b.model_wape)}</Td>
-                    <Td right>{pctOrDash(b.model_bias)}</Td>
+                    <Td right data-testid="fc-bias">{biasText(b.model_bias, language)}</Td>
                     <Td right>{pctOrDash(b.bench_wape)}</Td>
-                    <Td right>{pctOrDash(b.bench_bias)}</Td>
+                    <Td right>{biasText(b.bench_bias, language)}</Td>
                     <Td right>{pctOrDash(b.p80_abs_error)}</Td>
                   </tr>
                 ))}
@@ -297,13 +299,19 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
               { label: <Term id="fc_likely_range">{L("Likely range, SAR", "النطاق المرجّح، ريال")}</Term>, right: true }]}>
               {(S.next12 || []).map((m) => (
                 <tr key={m.month} data-testid="fc-next12-row">
-                  <Td>{monthLabel(m.month)}</Td><Td right>{n0(m.qty)}</Td><Td right>{n0(m.value)}</Td><Td right>{n0(m.low)} – {n0(m.high)}</Td>
+                  <Td>{monthLabel(m.month)}</Td><Td right>{n0(m.qty)}</Td><Td right>{n0(m.value)}</Td><Td right>{n0(floor0(m.low))} – {n0(m.high)}</Td>
                 </tr>
               ))}
             </Table>
           </Section>
 
-          <Section title={L("By division and salesman", "حسب القسم والمندوب")} sub={L("Next 12 months. Owner = the customer's current CRM owner; inactive owners and unmatched customers are Unassigned.", "الأشهر الـ12 القادمة. المالك = مالك العميل الحالي في النظام؛ الملاك غير النشطين والعملاء غير المطابقين ضمن غير مُسنَد.")}>
+          <Section title={L("By division and salesman", "حسب القسم والمندوب")} sub={L("Next 12 months. Owner = the customer's current CRM owner; inactive owners and unmatched customers are Unassigned. Each range uses that division's or salesman's own back-test error on its own total.", "الأشهر الـ12 القادمة. المالك = مالك العميل الحالي في النظام؛ الملاك غير النشطين والعملاء غير المطابقين ضمن غير مُسنَد. كل نطاق يستخدم خطأ الاختبار الرجعي الخاص بذلك القسم أو المندوب على إجماليه.")}>
+            {S.division_value_by_source && (
+              <p className="text-xs text-gray-600 mb-2" data-testid="fc-division-sources">
+                {L("Division found by", "القسم محدد من")}: {[["customer", "the customer", "العميل"], ["group", "product group list", "قائمة مجموعات المنتجات"], ["owner", "owner's division", "قسم المالك"], ["none", "Unassigned", "غير مُسنَد"]]
+                  .map(([k, en, ar]) => `${L(en, ar)} ${n0(S.division_value_by_source[k])}`).join(" · ")} {L("SAR", "ريال")}
+              </p>
+            )}
             <Table testid="fc-levels" head={[L("Level", "المستوى"), L("Name", "الاسم"), { label: L("Quantity", "الكمية"), right: true }, { label: L("SAR", "ريال"), right: true },
               { label: <Term id="fc_likely_range">{L("Likely range, SAR", "النطاق المرجّح، ريال")}</Term>, right: true }]}>
               {byLevel.map((e) => (
