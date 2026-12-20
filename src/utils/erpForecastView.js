@@ -94,11 +94,12 @@ export function customerRows(lines) {
     const k = l.customer_key;
     let c = m.get(k);
     if (!c) {
-      c = { key: k, name: l.customer_name, matched: l.match_status === 'matched', owner_id: l.owner_id || null,
+      c = { key: k, name: l.customer_name, matched: l.match_status === 'matched', owner_id: l.owner_id || null, contact_id: l.contact_id || null,
         value: 0, qty: 0, groups: new Set(), statuses: new Map(), divisions: new Map() };
       m.set(k, c);
     }
     c.value += num(l.value); c.qty += num(l.qty); c.groups.add(l.product_group);
+    if (!c.contact_id && l.contact_id) c.contact_id = l.contact_id;
     // the customer's status: the one carrying most of its value
     c.statuses.set(l.status, (c.statuses.get(l.status) || 0) + num(l.value));
     // its division: the one carrying most of its value (division follows the product group)
@@ -108,7 +109,7 @@ export function customerRows(lines) {
   return [...m.values()].map((c) => {
     const status = [...c.statuses.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
     const divs = [...c.divisions.entries()].sort((a, b) => b[1] - a[1]);
-    return { key: c.key, name: c.name, matched: c.matched, owner_id: c.owner_id, division_id: divs[0]?.[0] ?? null, otherDivisions: divs.length - 1,
+    return { key: c.key, name: c.name, matched: c.matched, owner_id: c.owner_id, contact_id: c.contact_id, division_id: divs[0]?.[0] ?? null, otherDivisions: divs.length - 1,
       value: c.value, qty: c.qty, groups: [...c.groups].sort(), status };
   }).sort((a, b) => b.value - a.value);
 }
@@ -117,4 +118,221 @@ export function customerRows(lines) {
 export function companyError(backtest) {
   const b = (backtest || []).find((x) => x.level === 'company' && x.measure === 'value');
   return b && b.model_wape != null ? Number(b.model_wape) : null;
+}
+
+/* ── Phase A (21 Dec 2026): view filter, product groups and tons, history, chart, accuracy ── */
+
+/**
+ * The page's view: the whole company, one division or one salesman.
+ * { level: 'company' } | { level: 'division', id } | { level: 'salesman', id }; id null = Unassigned.
+ * Encoded in the selector as "company", "division:<id|none>", "salesman:<id|none>".
+ */
+export function parseView(v) {
+  const s = String(v || 'company');
+  if (s === 'company') return { level: 'company', id: null };
+  const [level, raw] = s.split(':');
+  if (level !== 'division' && level !== 'salesman') return { level: 'company', id: null };
+  return { level, id: !raw || raw === 'none' ? null : raw };
+}
+export const viewKey = (view) => (view.level === 'company' ? 'company' : `${view.level}:${view.id || 'none'}`);
+
+/** Does a row (with division_id / owner_id) belong to the view? */
+export function inView(view, row) {
+  if (!view || view.level === 'company') return true;
+  const id = view.level === 'division' ? row.division_id : row.owner_id;
+  return (id || null) === (view.id || null);
+}
+
+/** The back-test row (value) of the view's level, or null. */
+export function backtestFor(backtest, view) {
+  return (backtest || []).find((b) => b.measure === 'value' && b.level === view.level
+    && (view.level === 'company' || (b.level_id || null) === (view.id || null))) || null;
+}
+
+/** Forecast by month of some lines: [{ month, value, qty }] for the run's 12 months, in order. */
+export function forecastByMonth(lines, next12) {
+  const m = new Map((next12 || []).map((x) => [ym(x.month), { month: ym(x.month), value: 0, qty: 0 }]));
+  (lines || []).forEach((l) => {
+    const k = ym(l.target_month);
+    if (!m.has(k)) m.set(k, { month: k, value: 0, qty: 0 });
+    const e = m.get(k); e.value += num(l.value); e.qty += num(l.qty);
+  });
+  return [...m.values()].sort((a, b) => a.month.localeCompare(b.month));
+}
+
+/** Range of a value with relative error r (never below 0); r null → no range. */
+export const rangeWith = (value, r) => (r == null || !Number.isFinite(Number(r))
+  ? { low: null, high: null } : { low: Math.max(0, value * (1 - Number(r))), high: value * (1 + Number(r)) });
+
+/**
+ * ERP history rows (forecast_source_months) → one row per month × customer × product group,
+ * with the customer key the model uses (customer group code when a code has one, else the code)
+ * and the division and salesman of the view rules:
+ *   1. the run's own line for that customer × group (what the forecast used);
+ *   2. else the customer's run lines for any group (salesman), division by the model's rule;
+ *   3. else meta (the CRM customer's current owner / division) by the model's rule;
+ *   4. else Unassigned.
+ * attribute(key, group, contactId) is passed in so the page can use the model's divisionFor.
+ */
+export function historyRows(rows, attribute) {
+  const groupOf = new Map();
+  (rows || []).forEach((r) => {
+    const g = r.customer_group_code && String(r.customer_group_code).trim();
+    if (g) groupOf.set(String(r.customer_code), g);
+  });
+  const nameNet = new Map();
+  const out = new Map();
+  (rows || []).forEach((r) => {
+    const code = String(r.customer_code);
+    const key = groupOf.get(code) || code;
+    const group = r.product_group || '(none)';
+    const month = ym(r.month);
+    const id = `${month}\u0001${key}\u0001${group}`;
+    let e = out.get(id);
+    if (!e) {
+      e = { month, customer_key: key, product_group: group, qty: 0, net: 0, contact_id: null };
+      out.set(id, e);
+    }
+    e.qty += num(r.quantity); e.net += num(r.net_amount);
+    if (r.contact_id && !r.ignored) e.contact_id = r.contact_id;
+    const n = nameNet.get(key) || { name: null, net: -Infinity };
+    if (r.customer_name && num(r.net_amount) > n.net) nameNet.set(key, { name: r.customer_name, net: num(r.net_amount) });
+  });
+  return [...out.values()].map((e) => {
+    const a = attribute ? attribute(e.customer_key, e.product_group, e.contact_id) : {};
+    return { ...e, customer_name: nameNet.get(e.customer_key)?.name || e.customer_key, division_id: a.division_id || null, owner_id: a.owner_id || null };
+  });
+}
+
+/** Map "yyyy-MM" → { net, qty } of some history rows. */
+export function historyByMonth(hist) {
+  const m = new Map();
+  (hist || []).forEach((h) => {
+    const e = m.get(h.month) || { net: 0, qty: 0 };
+    e.net += num(h.net); e.qty += num(h.qty); m.set(h.month, e);
+  });
+  return m;
+}
+
+/**
+ * Chart points: `back` months of actual ending at data_through, then the forecast months with range.
+ * actual: Map month → number. forecast: [{ month, value, low, high }].
+ */
+export function chartPoints(actual, forecast, dataThrough, back = 24) {
+  const last = ym(dataThrough);
+  const pts = [];
+  for (let i = back - 1; i >= 0; i -= 1) {
+    const k = addMonths(last, -i);
+    pts.push({ month: k, actual: actual.has(k) ? actual.get(k) : null, forecast: null, range: null });
+  }
+  // join the two lines at the last actual month
+  if (pts.length && pts[pts.length - 1].actual != null) pts[pts.length - 1].forecast = pts[pts.length - 1].actual;
+  (forecast || []).forEach((f) => {
+    const lo = f.low == null ? null : Math.max(0, num(f.low));
+    pts.push({ month: ym(f.month), actual: actual.has(ym(f.month)) ? actual.get(ym(f.month)) : null, forecast: num(f.value),
+      range: lo == null || f.high == null ? null : [lo, num(f.high)] });
+  });
+  return pts;
+}
+
+/**
+ * Product groups of some lines, with last-12-month actual from history: SAR and tons.
+ * [{ group, value, qty, lastValue, lastQty, months: Map month → {value, qty} }], largest first.
+ */
+export function groupRows(lines, hist, dataThrough) {
+  const last = ym(dataThrough);
+  const from = addMonths(last, -11);
+  const m = new Map();
+  const get = (g) => {
+    if (!m.has(g)) m.set(g, { group: g, value: 0, qty: 0, lastValue: 0, lastQty: 0, months: new Map() });
+    return m.get(g);
+  };
+  (lines || []).forEach((l) => {
+    const e = get(l.product_group || '(none)');
+    e.value += num(l.value); e.qty += num(l.qty);
+    const k = ym(l.target_month);
+    const mm = e.months.get(k) || { value: 0, qty: 0 };
+    mm.value += num(l.value); mm.qty += num(l.qty); e.months.set(k, mm);
+  });
+  (hist || []).forEach((h) => {
+    if (h.month < from || h.month > last) return;
+    const e = get(h.product_group || '(none)');
+    e.lastValue += num(h.net); e.lastQty += num(h.qty);
+  });
+  return [...m.values()].filter((e) => e.value || e.qty || e.lastValue || e.lastQty).sort((a, b) => b.value - a.value || b.lastValue - a.lastValue);
+}
+
+/**
+ * Accuracy of a back-test row (stored months: [{ month, actual, model, bench }]):
+ * monthly error (stored WAPE), error by 3-month block (ending at the last back-test month),
+ * error on the whole 12-month total, and bias. Errors are shares of actual.
+ */
+export function accuracyOf(bt) {
+  if (!bt) return null;
+  const months = (Array.isArray(bt.months) ? bt.months : []).map((x) => ({ month: ym(x.month), actual: num(x.actual), model: num(x.model), bench: num(x.bench) }))
+    .sort((a, b) => a.month.localeCompare(b.month));
+  const quarters = [];
+  for (let end = months.length; end >= 3; end -= 3) {
+    const part = months.slice(end - 3, end);
+    const a = part.reduce((s, x) => s + x.actual, 0);
+    const f = part.reduce((s, x) => s + x.model, 0);
+    const b = part.reduce((s, x) => s + x.bench, 0);
+    quarters.unshift({ from: part[0].month, to: part[2].month, actual: a, model: f, bench: b, error: a ? Math.abs(a - f) / a : null, benchError: a ? Math.abs(a - b) / a : null });
+  }
+  const qa = quarters.reduce((s, q) => s + q.actual, 0);
+  const quarterWape = qa ? quarters.reduce((s, q) => s + Math.abs(q.actual - q.model), 0) / qa : null;
+  const quarterBench = qa ? quarters.reduce((s, q) => s + Math.abs(q.actual - q.bench), 0) / qa : null;
+  const A = months.reduce((s, x) => s + x.actual, 0);
+  const F = months.reduce((s, x) => s + x.model, 0);
+  return {
+    monthly: bt.model_wape == null ? null : num(bt.model_wape),
+    monthlyBench: bt.bench_wape == null ? null : num(bt.bench_wape),
+    quarterly: quarterWape,
+    quarterlyBench: quarterBench,
+    year: A ? Math.abs(A - F) / A : null,
+    bias: bt.model_bias == null ? (A ? (A - F) / A : null) : num(bt.model_bias),
+    months,
+    quarters,
+  };
+}
+
+/** One customer: its forecast by product group and month, and its history by group and month. */
+export function customerDetail(key, lines, hist, dataThrough, back = 24) {
+  const last = ym(dataThrough);
+  const from = addMonths(last, -(back - 1));
+  const own = (lines || []).filter((l) => l.customer_key === key);
+  const past = (hist || []).filter((h) => h.customer_key === key && h.month >= from && h.month <= last);
+  const groups = new Map();
+  const g = (name) => {
+    if (!groups.has(name)) groups.set(name, { group: name, next: new Map(), past: new Map(), value: 0, qty: 0, lastValue: 0, lastQty: 0, status: null });
+    return groups.get(name);
+  };
+  own.forEach((l) => {
+    const e = g(l.product_group || '(none)');
+    e.next.set(ym(l.target_month), { value: num(l.value), qty: num(l.qty) });
+    e.value += num(l.value); e.qty += num(l.qty); e.status = l.status;
+  });
+  const from12 = addMonths(last, -11);
+  past.forEach((h) => {
+    const e = g(h.product_group || '(none)');
+    const cur = e.past.get(h.month) || { value: 0, qty: 0 };
+    cur.value += num(h.net); cur.qty += num(h.qty); e.past.set(h.month, cur);
+    if (h.month >= from12) { e.lastValue += num(h.net); e.lastQty += num(h.qty); }
+  });
+  const actual = new Map();
+  past.forEach((h) => actual.set(h.month, (actual.get(h.month) || 0) + num(h.net)));
+  const fc = forecastByMonth(own, []);
+  return { groups: [...groups.values()].sort((a, b) => b.value - a.value || b.lastValue - a.lastValue), actual, forecast: fc };
+}
+
+/** Tons by product group by month (for production): rows per month, one column per group. */
+export function tonsByGroupMonth(lines) {
+  const groups = [...new Set((lines || []).map((l) => l.product_group || '(none)'))].sort();
+  const m = new Map();
+  (lines || []).forEach((l) => {
+    const k = ym(l.target_month);
+    if (!m.has(k)) m.set(k, Object.fromEntries(groups.map((g) => [g, 0])));
+    m.get(k)[l.product_group || '(none)'] += num(l.qty);
+  });
+  return { groups, rows: [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([month, v]) => ({ month, ...v })) };
 }
