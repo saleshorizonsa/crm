@@ -315,7 +315,7 @@ const ManagerExecutiveMetrics = ({
               </p>
             </div>
             <div className="bg-yellow-500 p-3 rounded-lg">
-              <Icon name="percentage" className="w-6 h-6 text-white" />
+              <Icon name="Percent" className="w-6 h-6 text-white" />
             </div>
           </div>
         </div>
