@@ -1,44 +1,77 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../../../i18n";
-import { STATUS, levelTotals } from "../../../utils/forecastSimple";
-import { listRuns, runForPage, divisionNames } from "../../../services/forecastSimpleService";
+import { STATUS, levelTotals, divisionFor } from "../../../utils/forecastSimple";
+import { listRuns, runForPage, divisionNames, historyForPage, attributionForPage } from "../../../services/forecastSimpleService";
 import { listBatches, batchMonths, companyUsers } from "../../../services/erpService";
 import {
-  pickRun, actualByMonth, actualWindow, monthRows, soFar, customerRows, companyError,
+  pickRun, actualByMonth, actualWindow, monthRows, soFar, customerRows, companyError, addMonths,
+  parseView, viewKey, inView, backtestFor, forecastByMonth, rangeWith, historyRows, historyByMonth,
+  chartPoints, groupRows, accuracyOf, tonsByGroupMonth,
 } from "../../../utils/erpForecastView";
+import { exportView, exportTons, boardPdf } from "../../../utils/erpForecastExport";
 import { Note, Section, Table, Td, SAR, pctText, monthLabel, dayLabel, Btn } from "../../settings/components/erp/ui";
+import ForecastChart from "./erp/ForecastChart";
+import AccuracyPanel from "./erp/AccuracyPanel";
+import CustomerDetail from "./erp/CustomerDetail";
 
 /**
- * FORECAST PAGE → ERP FORECAST (20 Dec 2026). The company's official forecast:
- * the ERP forecast run made in Settings → ERP data → Forecast, read only here.
- * ERP sales only — CRM deals are not added (user's decision, 20 Dec 2026).
+ * FORECAST PAGE → ERP FORECAST (20 Dec 2026; Phase A 21 Dec 2026). The company's
+ * official forecast: the ERP forecast run made in Settings → ERP data → Forecast,
+ * read only here. ERP sales only — CRM deals are not added (user's decision, 20 Dec 2026).
  * Admin, director, head and manager (the roles that can read ERP data).
+ *
+ * Phase A: a view selector (company / one division / one salesman) that every part
+ * follows; product groups in SAR and tons; a chart of 24 months actual + 12 months
+ * forecast with its range; accuracy by month, 3 months and year; a customer drill-down;
+ * exports (Excel of the view, tons for production, one-page PDF for the board).
+ * The company view keeps its actual from the batches' month totals (all ERP sales, as
+ * before); a division or salesman view takes actual from the ERP lines put under
+ * divisions and salesmen by the model's own rule.
  */
 const STATUS_AR = { active: "نشط", at_risk: "معرّض للخطر", lapsed: "منقطع", lost: "مفقود", sparse: "متقطع" };
 const n0 = (x) => SAR(x, 0);
+const t0 = (x) => SAR(x, 0);
 const SHOW = 25;
 
-export default function ErpForecastView({ companyId, canRun }) {
+export default function ErpForecastView({ companyId, companyName, canRun }) {
   const { language } = useLanguage();
   const L = (en, ar) => (language === "ar" ? ar : en);
   const navigate = useNavigate();
   const [state, setState] = useState({ loading: true });
+  const [hist, setHist] = useState({ loading: true, rows: null, error: null });
+  const [attrib, setAttrib] = useState(null);
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(SHOW);
+  const [viewSel, setViewSel] = useState("company");
+  const [chartUnit, setChartUnit] = useState("value");
+  const [openKey, setOpenKey] = useState(null);
+  const [lostChanged, setLostChanged] = useState(new Map());
+  const [pdf, setPdf] = useState(false);
+  const [exportErr, setExportErr] = useState("");
+  const boardRef = useRef(null);
 
   useEffect(() => {
     let alive = true;
     setState({ loading: true });
+    setHist({ loading: true, rows: null, error: null });
+    setAttrib(null);
     (async () => {
       try {
         // Everything in parallel: the run, names and the monthly actuals do not wait for each other.
         const monthsP = listBatches(companyId)
           .then((batches) => Promise.all(batches.filter((b) => b.status !== "rejected").map((b) => batchMonths(b.id))));
         const namesP = Promise.all([divisionNames(companyId), companyUsers(companyId).catch(() => [])]);
+        const attribP = attributionForPage(companyId).catch(() => null);
         const runs = await listRuns(companyId);
         const { run, newerPreview } = pickRun(runs);
-        if (!run) { if (alive) setState({ loading: false, run: null }); return; }
+        if (!run) { if (alive) { setState({ loading: false, run: null }); setHist({ loading: false, rows: [] }); } return; }
+        // ERP history: the 24 months up to the run's data end, plus anything uploaded since (actual vs forecast).
+        const from = `${addMonths(String(run.data_through).slice(0, 7), -23)}-01`;
+        historyForPage(companyId, from)
+          .then((rows) => { if (alive) setHist({ loading: false, rows, error: null }); })
+          .catch((e) => { if (alive) setHist({ loading: false, rows: null, error: e.message }); });
+        attribP.then((a) => { if (alive) setAttrib(a || { meta: [], groupDivisions: new Map(), ownerDivisions: new Map() }); });
         const [detail, [divisions, users], months] = await Promise.all([runForPage(run.id), namesP, monthsP]);
         if (!alive) return;
         setState({
@@ -53,24 +86,135 @@ export default function ErpForecastView({ companyId, canRun }) {
     return () => { alive = false; };
   }, [companyId]);
 
-  const { run, detail, actual } = state;
+  const { run, detail } = state;
   const S = run?.summary || {};
-  const rows = useMemo(() => (run && actual ? monthRows(S.next12, actual, run.data_through) : []), [run, actual]); // eslint-disable-line react-hooks/exhaustive-deps
-  const done = useMemo(() => soFar(rows), [rows]);
-  const last12 = useMemo(() => (run && actual ? actualWindow(actual, String(run.data_through).slice(0, 7), 12) : null), [run, actual]);
-  const levels = useMemo(() => (detail ? levelTotals(detail.lines, detail.backtest) : []), [detail]);
-  const customers = useMemo(() => (detail ? customerRows(detail.lines) : []), [detail]);
-  const err = useMemo(() => (detail ? companyError(detail.backtest) : null), [detail]);
+  const through = run ? String(run.data_through).slice(0, 7) : null;
+  const view = useMemo(() => parseView(viewSel), [viewSel]);
 
   const divName = (id) => (id ? (state.divisions?.[id] || L("Division", "قسم")) : L("Unassigned", "غير مُسنَد"));
   const ownerName = (id) => (id ? (state.users?.[id] || L("Salesman", "مندوب")) : L("Unassigned", "غير مُسنَد"));
   const statusText = (s) => (language === "ar" ? STATUS_AR[s] : STATUS[s]?.label) || "—";
+  const viewName = view.level === "company" ? L("Whole company", "الشركة كاملة")
+    : view.level === "division" ? `${L("Division", "القسم")}: ${divName(view.id)}` : `${L("Salesman", "المندوب")}: ${ownerName(view.id)}`;
+
+  // Every division and salesman in the run, for the selector (largest first).
+  const allLevels = useMemo(() => (detail ? levelTotals(detail.lines, detail.backtest) : []), [detail]);
+
+  // History rows under a division and a salesman, by the model's rule (see utils/erpForecastView:historyRows).
+  const histRows = useMemo(() => {
+    if (!hist.rows || !detail || !attrib) return null;
+    const byKG = new Map();
+    const ownerOfKey = new Map();
+    detail.lines.forEach((l) => {
+      byKG.set(`${l.customer_key}\u0001${l.product_group}`, { division_id: l.division_id, owner_id: l.owner_id });
+      if (!ownerOfKey.has(l.customer_key)) ownerOfKey.set(l.customer_key, l.owner_id || null);
+    });
+    const meta = new Map((attrib.meta || []).map((m) => [m.contact_id, m]));
+    const attribute = (key, group, contactId) => {
+      const hit = byKG.get(`${key}\u0001${group}`);
+      if (hit) return hit;
+      const m = contactId ? meta.get(contactId) : null;
+      const ownerId = ownerOfKey.has(key) ? ownerOfKey.get(key) : (m && m.owner_active ? m.owner_id : null);
+      const k = { divisionId: m?.division_id || null, divisionName: m?.division_name || null, ownerId, inactiveOwnerId: m && !m.owner_active ? m.owner_id : null };
+      return { division_id: divisionFor(k, group, attrib.groupDivisions, attrib.ownerDivisions).id, owner_id: ownerId };
+    };
+    return historyRows(hist.rows, attribute);
+  }, [hist.rows, detail, attrib]);
+  const lostMap = useMemo(() => {
+    const m = new Map((attrib?.meta || []).filter((x) => x.lost_at).map((x) => [x.contact_id, x.lost_at]));
+    lostChanged.forEach((v, k) => { if (v) m.set(k, v); else m.delete(k); });
+    return m;
+  }, [attrib, lostChanged]);
+
+  const vLines = useMemo(() => (detail ? detail.lines.filter((l) => inView(view, l)) : []), [detail, view]);
+  const vHist = useMemo(() => (histRows ? histRows.filter((h) => inView(view, h)) : null), [histRows, view]);
+  const bt = useMemo(() => (detail ? backtestFor(detail.backtest, view) : null), [detail, view]);
+  const r = bt?.p80_abs_error == null ? null : Number(bt.p80_abs_error);
+
+  // Forecast months of the view, with the view's own likely range.
+  const fcMonths = useMemo(() => {
+    if (!run) return [];
+    if (view.level === "company") {
+      const qty = new Map(forecastByMonth(vLines, S.next12).map((m) => [m.month, m.qty]));
+      return (S.next12 || []).map((m) => ({ month: String(m.month).slice(0, 7), value: Number(m.value) || 0, low: Math.max(0, Number(m.low) || 0), high: Number(m.high) || 0, qty: qty.get(String(m.month).slice(0, 7)) || 0 }));
+    }
+    return forecastByMonth(vLines, S.next12).map((m) => ({ ...m, ...rangeWith(m.value, r) }));
+  }, [run, view, vLines, S.next12, r]);
+
+  // Actual by month: company = batch month totals (all ERP sales); a division / salesman = its ERP lines.
+  const vHistMonths = useMemo(() => (vHist ? historyByMonth(vHist) : null), [vHist]);
+  const actual = useMemo(() => {
+    if (view.level === "company") return state.actual || new Map();
+    if (!vHistMonths) return null;
+    return new Map([...vHistMonths.entries()].map(([k, v]) => [k, v.net]));
+  }, [view, state.actual, vHistMonths]);
+  const actualTons = useMemo(() => (vHistMonths ? new Map([...vHistMonths.entries()].map(([k, v]) => [k, v.qty])) : null), [vHistMonths]);
+
+  const rows = useMemo(() => {
+    if (!run || !actual) return fcMonths.map((m) => ({ ...m, lastYear: null, actual: null, diff: null, diffPct: null, inRange: null }));
+    const qty = new Map(fcMonths.map((m) => [m.month, m.qty]));
+    return monthRows(fcMonths, actual, run.data_through).map((x) => ({ ...x, qty: qty.get(x.month) || 0 }));
+  }, [run, fcMonths, actual]);
+  const done = useMemo(() => soFar(rows), [rows]);
+  const last12 = useMemo(() => (run && actual ? actualWindow(actual, through, 12) : null), [run, actual, through]);
+  const levels = useMemo(() => (detail ? levelTotals(vLines, detail.backtest) : []), [detail, vLines]);
+  const customers = useMemo(() => customerRows(vLines), [vLines]);
+  const err = useMemo(() => (bt ? (bt.model_wape == null ? null : Number(bt.model_wape)) : (detail && view.level === "company" ? companyError(detail.backtest) : null)), [bt, detail, view]);
+  const acc = useMemo(() => accuracyOf(bt), [bt]);
+  const groups = useMemo(() => (run ? groupRows(vLines, vHist || [], run.data_through) : []), [run, vLines, vHist]);
+  const tons = useMemo(() => tonsByGroupMonth(vLines), [vLines]);
+  const points = useMemo(() => {
+    if (!run) return [];
+    if (chartUnit === "qty") {
+      return chartPoints(actualTons || new Map(), fcMonths.map((m) => ({ month: m.month, value: m.qty, low: null, high: null })), run.data_through, 24);
+    }
+    return chartPoints(actual || new Map(), fcMonths, run.data_through, 24);
+  }, [run, chartUnit, actual, actualTons, fcMonths]);
+
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return customers;
     return customers.filter((c) => [c.name, c.key, ...c.groups, state.users?.[c.owner_id], state.divisions?.[c.division_id]]
       .some((x) => String(x || "").toLowerCase().includes(s)));
   }, [customers, q, state.users, state.divisions]);
+
+  const total = fcMonths.reduce((a, m) => a + (Number(m.value) || 0), 0);
+  const totalTons = fcMonths.reduce((a, m) => a + (Number(m.qty) || 0), 0);
+  const low = fcMonths.some((m) => m.low != null) ? fcMonths.reduce((a, m) => a + Math.max(0, Number(m.low) || 0), 0) : null;
+  const high = fcMonths.some((m) => m.high != null) ? fcMonths.reduce((a, m) => a + (Number(m.high) || 0), 0) : null;
+  const change = last12 && last12.months === 12 && last12.total ? (total - last12.total) / last12.total : null;
+  const divisions = levels.filter((e) => e.level === "division");
+  const salesmen = levels.filter((e) => e.level === "salesman");
+  const share = (v) => (total ? pctText(v / total, 0) : "—");
+  const histWait = view.level !== "company" && !actual;
+
+  // ── exports ──
+  const exportBase = `${companyName || "company"}_${viewName}_${through || ""}`;
+  const names = { div: divName, user: ownerName };
+  const doExcel = () => {
+    setExportErr("");
+    try {
+      exportView({
+        companyName, viewName, run, names,
+        tiles: { next12: total, low, high, tons: totalTons, last12: last12?.months === 12 ? last12.total : null, change, error: err },
+        months: rows, groups, divisions, salesmen, accuracy: acc,
+        customers: customers.map((c) => ({ ...c, statusText: statusText(c.status) })),
+      }, exportBase);
+    } catch (e) { setExportErr(e.message); }
+  };
+  const doTons = () => {
+    setExportErr("");
+    try { exportTons({ tons, lines: vLines, viewName, names }, exportBase); } catch (e) { setExportErr(e.message); }
+  };
+  useEffect(() => {
+    if (!pdf) return undefined;
+    let alive = true;
+    const t = setTimeout(async () => {
+      try { if (boardRef.current) await boardPdf(boardRef.current, exportBase); } catch (e) { if (alive) setExportErr(e.message); }
+      if (alive) setPdf(false);
+    }, 400);
+    return () => { alive = false; clearTimeout(t); };
+  }, [pdf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (state.loading) return <p className="text-sm text-gray-500" data-testid="erpfc-loading">{L("Loading the ERP forecast…", "جارٍ تحميل توقع ERP…")}</p>;
   if (state.error) return <Note tone="error" data-testid="erpfc-error">{state.error}</Note>;
@@ -82,13 +226,14 @@ export default function ErpForecastView({ companyId, canRun }) {
     );
   }
 
-  const total = Number(S.total_value) || 0;
-  const low = (S.next12 || []).reduce((a, m) => a + Math.max(0, Number(m.low) || 0), 0);
-  const high = (S.next12 || []).reduce((a, m) => a + (Number(m.high) || 0), 0);
-  const change = last12 && last12.months === 12 && last12.total ? (total - last12.total) / last12.total : null;
-  const divisions = levels.filter((e) => e.level === "division");
-  const salesmen = levels.filter((e) => e.level === "salesman");
-  const share = (v) => (total ? pctText(v / total, 0) : "—");
+  const tiles = [
+    ["next12", L("Next 12 months, SAR", "الأشهر الـ12 القادمة، ريال"), n0(total), low == null ? L("No range for this view", "لا نطاق لهذا العرض") : `${L("Likely", "المرجّح")} ${n0(low)} – ${n0(high)}`],
+    ["tons", L("Next 12 months, tons", "الأشهر الـ12 القادمة، طن"), t0(totalTons), L("All product groups", "كل مجموعات المنتجات")],
+    ["last12", L("Last 12 months, actual SAR", "آخر 12 شهراً، الفعلي ريال"), histWait ? "…" : last12 ? n0(last12.total) : "—",
+      last12 && last12.months < 12 ? L(`${last12.months} of 12 months loaded`, `${last12.months} من 12 شهراً محمّلة`) : L("ERP sales, without VAT", "مبيعات ERP بدون ضريبة")],
+    ["change", L("Change", "التغير"), change == null ? "—" : `${change >= 0 ? "+" : "−"}${pctText(Math.abs(change))}`, L("Next 12 vs last 12 months", "القادمة 12 مقابل الماضية 12")],
+    ["error", L("Typical monthly error", "الخطأ الشهري المعتاد"), err == null ? "—" : `± ${pctText(err, 0)}`, L("Tested on the last 12 months", "مُختبر على آخر 12 شهراً")],
+  ];
 
   return (
     <div className="space-y-6" data-testid="erpfc">
@@ -119,15 +264,39 @@ export default function ErpForecastView({ companyId, canRun }) {
         </Note>
       )}
 
+      {/* View + exports */}
+      <div className="flex flex-wrap items-end justify-between gap-3 border border-gray-200 rounded-md p-3 bg-white">
+        <label className="text-sm text-gray-700 flex flex-col gap-1">
+          <span className="text-xs text-gray-500">{L("Show", "عرض")}</span>
+          <select value={viewSel} onChange={(e) => { setViewSel(e.target.value); setOpenKey(null); setLimit(SHOW); }}
+            className="px-2 py-1.5 text-sm border border-gray-300 rounded-md min-w-[16rem]" data-testid="erpfc-view">
+            <option value="company">{L("Whole company", "الشركة كاملة")}</option>
+            <optgroup label={L("Division", "القسم")}>
+              {allLevels.filter((e) => e.level === "division").map((e) => (
+                <option key={`d${e.id}`} value={viewKey({ level: "division", id: e.id })}>{divName(e.id)}</option>
+              ))}
+            </optgroup>
+            <optgroup label={L("Salesman", "المندوب")}>
+              {allLevels.filter((e) => e.level === "salesman").map((e) => (
+                <option key={`s${e.id}`} value={viewKey({ level: "salesman", id: e.id })}>{ownerName(e.id)}</option>
+              ))}
+            </optgroup>
+          </select>
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <Btn kind="secondary" onClick={doExcel} data-testid="erpfc-export-excel">{L("Excel (this view)", "Excel (هذا العرض)")}</Btn>
+          <Btn kind="secondary" onClick={doTons} data-testid="erpfc-export-tons">{L("Tons for production", "الأطنان للإنتاج")}</Btn>
+          <Btn kind="secondary" onClick={() => { setExportErr(""); setPdf(true); }} disabled={pdf || !vHist} data-testid="erpfc-export-pdf">
+            {pdf ? L("Making the PDF…", "جارٍ إنشاء PDF…") : L("PDF for the board", "PDF لمجلس الإدارة")}
+          </Btn>
+        </div>
+      </div>
+      {exportErr && <Note tone="error" data-testid="erpfc-export-error">{exportErr}</Note>}
+      {hist.error && <Note tone="warn" data-testid="erpfc-hist-error">{L(`ERP history could not be read: ${hist.error}`, `تعذّرت قراءة سجل ERP: ${hist.error}`)}</Note>}
+
       {/* Tiles */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="erpfc-tiles">
-        {[
-          ["next12", L("Next 12 months, SAR", "الأشهر الـ12 القادمة، ريال"), n0(total), `${L("Likely", "المرجّح")} ${n0(low)} – ${n0(high)}`],
-          ["last12", L("Last 12 months, actual SAR", "آخر 12 شهراً، الفعلي ريال"), last12 ? n0(last12.total) : "—",
-            last12 && last12.months < 12 ? L(`${last12.months} of 12 months loaded`, `${last12.months} من 12 شهراً محمّلة`) : L("ERP sales, without VAT", "مبيعات ERP بدون ضريبة")],
-          ["change", L("Change", "التغير"), change == null ? "—" : `${change >= 0 ? "+" : "−"}${pctText(Math.abs(change))}`, L("Next 12 vs last 12 months", "القادمة 12 مقابل الماضية 12")],
-          ["error", L("Typical monthly error", "الخطأ الشهري المعتاد"), err == null ? "—" : `± ${pctText(err, 0)}`, L("Tested on the last 12 months", "مُختبر على آخر 12 شهراً")],
-        ].map(([id, k, v, sub]) => (
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3" data-testid="erpfc-tiles">
+        {tiles.map(([id, k, v, sub]) => (
           <div key={id} className="border border-gray-200 rounded-md p-3 bg-white" data-testid={`erpfc-tile-${id}`}>
             <div className="text-xs text-gray-500">{k}</div>
             <div className="text-lg font-semibold tabular-nums text-gray-900">{v}</div>
@@ -135,6 +304,22 @@ export default function ErpForecastView({ companyId, canRun }) {
           </div>
         ))}
       </div>
+
+      {/* Chart */}
+      <Section title={L("Actual and forecast", "الفعلي والتوقع")}
+        sub={L("Last 24 months of ERP sales, then the 12-month forecast with its likely range.", "آخر 24 شهراً من مبيعات ERP، ثم توقع الأشهر الـ12 مع النطاق المرجّح.")}
+        right={(
+          <div className="inline-flex rounded-md border border-gray-300 overflow-hidden text-xs" role="group">
+            {[["value", L("SAR", "ريال")], ["qty", L("Tons", "طن")]].map(([k, label]) => (
+              <button key={k} type="button" onClick={() => setChartUnit(k)} data-testid={`erpfc-chart-unit-${k}`}
+                className={`px-2 py-1 ${chartUnit === k ? "bg-blue-600 text-white" : "bg-white text-gray-700"}`}>{label}</button>
+            ))}
+          </div>
+        )}>
+        {(chartUnit === "qty" ? !actualTons : histWait)
+          ? <p className="text-sm text-gray-500" data-testid="erpfc-chart-loading">{L("Loading ERP history…", "جارٍ تحميل سجل ERP…")}</p>
+          : <ForecastChart points={points} L={L} unit={chartUnit === "qty" ? "tons" : "SAR"} />}
+      </Section>
 
       {/* Month by month: forecast vs actual */}
       <Section title={L("Month by month", "شهراً بشهر")}
@@ -149,54 +334,84 @@ export default function ErpForecastView({ companyId, canRun }) {
           </Note>
         )}
         <Table testid="erpfc-months" head={[L("Month", "الشهر"), { label: L("Forecast", "التوقع"), right: true },
-          { label: L("Likely range", "النطاق المرجّح"), right: true }, { label: L("Same month last year", "نفس الشهر العام الماضي"), right: true },
+          { label: L("Likely range", "النطاق المرجّح"), right: true }, { label: L("Tons", "طن"), right: true }, { label: L("Same month last year", "نفس الشهر العام الماضي"), right: true },
           { label: L("Actual", "الفعلي"), right: true }, { label: L("Actual vs forecast", "الفعلي مقابل التوقع"), right: true }]}>
-          {rows.map((r) => (
-            <tr key={r.month} data-testid="erpfc-month-row">
-              <Td>{monthLabel(r.month)}</Td>
-              <Td right className="font-medium">{n0(r.value)}</Td>
-              <Td right className="text-gray-500">{n0(r.low)} – {n0(r.high)}</Td>
-              <Td right className="text-gray-600">{r.lastYear == null ? "—" : n0(r.lastYear)}</Td>
-              <Td right data-testid="erpfc-actual">{r.actual == null ? <span className="text-gray-400">{L("not uploaded", "لم يُرفع")}</span> : n0(r.actual)}</Td>
-              <Td right className={r.diff == null ? "" : r.inRange ? "text-emerald-700" : "text-amber-700"}>
-                {r.diff == null ? "—" : `${r.diff >= 0 ? "+" : "−"}${n0(Math.abs(r.diff))}${r.diffPct != null ? ` (${r.diff >= 0 ? "+" : "−"}${pctText(Math.abs(r.diffPct))})` : ""}`}
+          {rows.map((x) => (
+            <tr key={x.month} data-testid="erpfc-month-row">
+              <Td>{monthLabel(x.month)}</Td>
+              <Td right className="font-medium">{n0(x.value)}</Td>
+              <Td right className="text-gray-500">{x.low == null ? "—" : `${n0(x.low)} – ${n0(x.high)}`}</Td>
+              <Td right className="text-gray-600">{t0(x.qty)}</Td>
+              <Td right className="text-gray-600">{x.lastYear == null ? "—" : n0(x.lastYear)}</Td>
+              <Td right data-testid="erpfc-actual">{x.actual == null ? <span className="text-gray-400">{L("not uploaded", "لم يُرفع")}</span> : n0(x.actual)}</Td>
+              <Td right className={x.diff == null ? "" : x.inRange ? "text-emerald-700" : "text-amber-700"}>
+                {x.diff == null ? "—" : `${x.diff >= 0 ? "+" : "−"}${n0(Math.abs(x.diff))}${x.diffPct != null ? ` (${x.diff >= 0 ? "+" : "−"}${pctText(Math.abs(x.diffPct))})` : ""}`}
               </Td>
             </tr>
           ))}
           <tr className="bg-gray-50 font-semibold" data-testid="erpfc-month-total">
             <Td>{L("Total", "الإجمالي")}</Td>
             <Td right>{n0(total)}</Td>
-            <Td right className="text-gray-500 font-normal">{n0(low)} – {n0(high)}</Td>
-            <Td right className="font-normal">{n0(rows.reduce((a, r) => a + (r.lastYear || 0), 0))}</Td>
+            <Td right className="text-gray-500 font-normal">{low == null ? "—" : `${n0(low)} – ${n0(high)}`}</Td>
+            <Td right className="font-normal">{t0(totalTons)}</Td>
+            <Td right className="font-normal">{n0(rows.reduce((a, x) => a + (x.lastYear || 0), 0))}</Td>
             <Td right>{done ? n0(done.actual) : "—"}</Td>
             <Td right>{done ? `${done.diff >= 0 ? "+" : "−"}${n0(Math.abs(done.diff))}` : "—"}</Td>
           </tr>
         </Table>
-        {S.ignored_codes ? (
+        {view.level === "company" && S.ignored_codes ? (
           <p className="text-xs text-gray-500" data-testid="erpfc-ignored">
             {L(`Actual is all ERP sales. The forecast leaves out ${S.ignored_codes} ignored ERP customer codes (${n0(S.ignored_net_last12)} SAR in the last 12 months), so actual can be a little higher.`,
               `الفعلي هو كل مبيعات ERP. التوقع يستبعد ${S.ignored_codes} رمز عميل مُتجاهَل (${n0(S.ignored_net_last12)} ريال في آخر 12 شهراً)، لذا قد يكون الفعلي أعلى قليلاً.`)}
           </p>
         ) : null}
+        {view.level !== "company" && (
+          <p className="text-xs text-gray-500" data-testid="erpfc-view-actual-note">
+            {L("Actual of this view: ERP sales of its customers and product groups, put under divisions and salesmen by the forecast's own rule (customer's current owner).",
+              "الفعلي لهذا العرض: مبيعات ERP لعملائه ومجموعات منتجاته، موزّعة على الأقسام والمندوبين بقاعدة التوقع نفسها (المالك الحالي للعميل).")}
+          </p>
+        )}
       </Section>
+
+      {/* Product groups */}
+      <Section title={L("By product group", "حسب مجموعة المنتجات")} sub={L("Next 12 months against the last 12 months, in SAR and tons.", "الأشهر الـ12 القادمة مقابل آخر 12 شهراً، بالريال والطن.")}>
+        <Table testid="erpfc-groups" head={[L("Product group", "مجموعة المنتجات"),
+          { label: L("Next 12 months, tons", "الـ12 القادمة، طن"), right: true }, { label: L("Next 12 months, SAR", "الـ12 القادمة، ريال"), right: true },
+          { label: L("Share", "الحصة"), right: true },
+          { label: L("Last 12 months, tons", "آخر 12 شهراً، طن"), right: true }, { label: L("Last 12 months, SAR", "آخر 12 شهراً، ريال"), right: true },
+          { label: L("Change, tons", "التغير، طن"), right: true }]}>
+          {groups.map((g) => (
+            <tr key={g.group} data-testid="erpfc-group-row">
+              <Td>{g.group}</Td>
+              <Td right className="font-medium">{t0(g.qty)}</Td><Td right>{n0(g.value)}</Td><Td right className="text-gray-500">{share(g.value)}</Td>
+              <Td right>{vHist ? t0(g.lastQty) : "…"}</Td><Td right>{vHist ? n0(g.lastValue) : "…"}</Td>
+              <Td right>{vHist && g.lastQty ? `${g.qty >= g.lastQty ? "+" : "−"}${pctText(Math.abs(g.qty - g.lastQty) / g.lastQty, 0)}` : "—"}</Td>
+            </tr>
+          ))}
+        </Table>
+        <TonsGrid tons={tons} L={L} />
+      </Section>
+
+      {/* Accuracy */}
+      <AccuracyPanel acc={acc} L={L} language={language} viewName={viewName} />
 
       {/* Divisions and salesmen */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Section title={L("By division", "حسب القسم")} sub={L("Next 12 months.", "الأشهر الـ12 القادمة.")}>
-          <Table testid="erpfc-divisions" head={[L("Division", "القسم"), { label: L("SAR", "ريال"), right: true }, { label: L("Share", "الحصة"), right: true }, { label: L("Likely range", "النطاق المرجّح"), right: true }]}>
+          <Table testid="erpfc-divisions" head={[L("Division", "القسم"), { label: L("SAR", "ريال"), right: true }, { label: L("Tons", "طن"), right: true }, { label: L("Share", "الحصة"), right: true }, { label: L("Likely range", "النطاق المرجّح"), right: true }]}>
             {divisions.map((e) => (
               <tr key={e.id || "none"} data-testid="erpfc-division-row">
-                <Td>{divName(e.id)}</Td><Td right>{n0(e.value)}</Td><Td right>{share(e.value)}</Td>
+                <Td>{divName(e.id)}</Td><Td right>{n0(e.value)}</Td><Td right>{t0(e.qty)}</Td><Td right>{share(e.value)}</Td>
                 <Td right className="text-gray-500">{e.low == null ? "—" : `${n0(e.low)} – ${n0(e.high)}`}</Td>
               </tr>
             ))}
           </Table>
         </Section>
         <Section title={L("By salesman", "حسب المندوب")} sub={L("Next 12 months. Owner = the customer's CRM owner.", "الأشهر الـ12 القادمة. المالك = مالك العميل في النظام.")}>
-          <Table testid="erpfc-salesmen" head={[L("Salesman", "المندوب"), { label: L("SAR", "ريال"), right: true }, { label: L("Share", "الحصة"), right: true }, { label: L("Likely range", "النطاق المرجّح"), right: true }]}>
+          <Table testid="erpfc-salesmen" head={[L("Salesman", "المندوب"), { label: L("SAR", "ريال"), right: true }, { label: L("Tons", "طن"), right: true }, { label: L("Share", "الحصة"), right: true }, { label: L("Likely range", "النطاق المرجّح"), right: true }]}>
             {salesmen.map((e) => (
               <tr key={e.id || "none"} data-testid="erpfc-salesman-row">
-                <Td>{ownerName(e.id)}</Td><Td right>{n0(e.value)}</Td><Td right>{share(e.value)}</Td>
+                <Td>{ownerName(e.id)}</Td><Td right>{n0(e.value)}</Td><Td right>{t0(e.qty)}</Td><Td right>{share(e.value)}</Td>
                 <Td right className="text-gray-500">{e.low == null ? "—" : `${n0(e.low)} – ${n0(e.high)}`}</Td>
               </tr>
             ))}
@@ -205,29 +420,120 @@ export default function ErpForecastView({ companyId, canRun }) {
       </div>
 
       {/* Customers */}
-      <Section title={L("Customers", "العملاء")} sub={L(`${customers.length} customers with a forecast, largest first.`, `${customers.length} عميلاً لهم توقع، الأكبر أولاً.`)}
+      <Section title={L("Customers", "العملاء")} sub={L(`${customers.length} customers with a forecast, largest first. Click a customer to open it.`, `${customers.length} عميلاً لهم توقع، الأكبر أولاً. انقر على عميل لفتحه.`)}
         right={<input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(SHOW); }}
           placeholder={L("Search customer, group, salesman, division", "ابحث عن عميل أو مجموعة أو مندوب أو قسم")}
           className="px-2 py-1 text-sm border border-gray-300 rounded-md min-w-[16rem]" data-testid="erpfc-search" />}>
         <Table testid="erpfc-customers" head={[L("Customer", "العميل"), L("Product groups", "مجموعات المنتجات"), L("Status", "الحالة"),
-          L("Salesman", "المندوب"), L("Division", "القسم"), { label: L("Next 12 months, SAR", "الأشهر الـ12 القادمة، ريال"), right: true }, { label: L("Share", "الحصة"), right: true }]}>
+          L("Salesman", "المندوب"), L("Division", "القسم"), { label: L("Next 12 months, tons", "الـ12 القادمة، طن"), right: true },
+          { label: L("Next 12 months, SAR", "الأشهر الـ12 القادمة، ريال"), right: true }, { label: L("Share", "الحصة"), right: true }]}>
           {shown.slice(0, limit).map((c) => (
-            <tr key={c.key} data-testid="erpfc-customer-row">
-              <Td>
-                <div className="font-medium text-gray-900">{c.name}</div>
-                {!c.matched && <span className="text-xs px-1.5 rounded bg-amber-100 text-amber-800">{L("Not matched", "غير مطابق")}</span>}
-              </Td>
-              <Td className="text-xs text-gray-600">{c.groups.join(", ")}</Td>
-              <Td>{statusText(c.status)}</Td>
-              <Td>{ownerName(c.owner_id)}</Td>
-              <Td>{divName(c.division_id)}{c.otherDivisions > 0 && <span className="text-xs text-gray-500"> +{c.otherDivisions}</span>}</Td>
-              <Td right>{n0(c.value)}</Td>
-              <Td right className="text-gray-500">{share(c.value)}</Td>
-            </tr>
+            <React.Fragment key={c.key}>
+              <tr data-testid="erpfc-customer-row" className={`cursor-pointer hover:bg-blue-50/50 ${openKey === c.key ? "bg-blue-50" : ""}`}
+                onClick={() => setOpenKey((k) => (k === c.key ? null : c.key))} aria-expanded={openKey === c.key}>
+                <Td>
+                  <div className="font-medium text-blue-800">{c.name}</div>
+                  {!c.matched && <span className="text-xs px-1.5 rounded bg-amber-100 text-amber-800">{L("Not matched", "غير مطابق")}</span>}
+                  {c.contact_id && lostMap.has(c.contact_id) && <span className="ms-1 text-xs px-1.5 rounded bg-red-100 text-red-800" data-testid="erpfc-lost">{L("Lost", "مفقود")}</span>}
+                </Td>
+                <Td className="text-xs text-gray-600">{c.groups.join(", ")}</Td>
+                <Td>{statusText(c.status)}</Td>
+                <Td>{ownerName(c.owner_id)}</Td>
+                <Td>{divName(c.division_id)}{c.otherDivisions > 0 && <span className="text-xs text-gray-500"> +{c.otherDivisions}</span>}</Td>
+                <Td right>{t0(c.qty)}</Td>
+                <Td right>{n0(c.value)}</Td>
+                <Td right className="text-gray-500">{share(c.value)}</Td>
+              </tr>
+              {openKey === c.key && (
+                <tr data-testid="erpfc-customer-open">
+                  <td colSpan={8} className="p-2">
+                    <CustomerDetail customer={c} lines={detail.lines} hist={histRows} dataThrough={run.data_through} L={L} statusText={statusText}
+                      canRun={canRun} lost={!!(c.contact_id && lostMap.has(c.contact_id))}
+                      onLostChanged={(id, v) => setLostChanged((m) => new Map(m).set(id, v ? new Date().toISOString() : null))} />
+                    {lostChanged.size > 0 && (
+                      <p className="text-xs text-gray-500 mt-1" data-testid="erpfc-lost-next-run">
+                        {L("Lost changes count from the next Run forecast. This forecast does not change.", "تغييرات الفقد تُحسب من التشغيل القادم. هذا التوقع لا يتغير.")}
+                      </p>
+                    )}
+                  </td>
+                </tr>
+              )}
+            </React.Fragment>
           ))}
         </Table>
         {shown.length > limit && <Btn kind="link" onClick={() => setLimit((n) => n + SHOW)} data-testid="erpfc-more">{L(`Show more (${shown.length - limit})`, `عرض المزيد (${shown.length - limit})`)}</Btn>}
       </Section>
+
+      {/* One-page board summary, drawn off screen only while the PDF is made */}
+      {pdf && (
+        <div style={{ position: "fixed", left: -12000, top: 0, width: 1120 }} aria-hidden="true">
+          <div ref={boardRef} className="bg-white p-6 space-y-4" style={{ width: 1120 }} data-testid="erpfc-board" dir={language === "ar" ? "rtl" : "ltr"}>
+            <div className="flex items-end justify-between border-b-2 border-blue-700 pb-2">
+              <div>
+                <div className="text-xl font-bold text-gray-900">{L("Sales forecast — next 12 months", "توقع المبيعات — الأشهر الـ12 القادمة")}</div>
+                <div className="text-sm text-gray-600">{companyName} · {viewName}</div>
+              </div>
+              <div className="text-xs text-gray-600 text-end">
+                {L("ERP data through", "بيانات ERP حتى")} {monthLabel(run.data_through)} · {run.status === "locked" ? `${L("Locked", "مقفل")} ${dayLabel(run.locked_at)}` : L("Preview — not locked yet", "معاينة — غير مقفل بعد")}
+                <br />{L("Printed", "طُبع")} {new Date().toLocaleDateString("en-CA")}
+              </div>
+            </div>
+            <div className="grid grid-cols-5 gap-3">
+              {tiles.map(([id, k, v, sub]) => (
+                <div key={id} className="border border-gray-200 rounded-md p-2">
+                  <div className="text-xs text-gray-500">{k}</div>
+                  <div className="text-lg font-semibold text-gray-900">{v}</div>
+                  <div className="text-[11px] text-gray-500">{sub}</div>
+                </div>
+              ))}
+            </div>
+            <ForecastChart points={chartPoints(actual || new Map(), fcMonths, run.data_through, 24)} L={L} width={1070} height={260} testid="erpfc-board-chart" />
+            <div className="grid grid-cols-2 gap-4 text-xs">
+              <table className="w-full">
+                <thead><tr className="border-b text-gray-600"><th className="text-start py-1">{L("Product group", "مجموعة المنتجات")}</th><th className="text-end">{L("Tons", "طن")}</th><th className="text-end">{L("SAR", "ريال")}</th><th className="text-end">{L("Last 12m SAR", "آخر 12 شهراً ريال")}</th></tr></thead>
+                <tbody>{groups.map((g) => <tr key={g.group} className="border-b border-gray-100"><td className="py-0.5">{g.group}</td><td className="text-end">{t0(g.qty)}</td><td className="text-end">{n0(g.value)}</td><td className="text-end">{n0(g.lastValue)}</td></tr>)}</tbody>
+              </table>
+              <table className="w-full">
+                <thead><tr className="border-b text-gray-600"><th className="text-start py-1">{view.level === "company" ? L("Division", "القسم") : L("Salesman", "المندوب")}</th><th className="text-end">{L("SAR", "ريال")}</th><th className="text-end">{L("Share", "الحصة")}</th><th className="text-end">{L("Likely range", "النطاق المرجّح")}</th></tr></thead>
+                <tbody>{(view.level === "company" ? divisions : salesmen).map((e) => (
+                  <tr key={e.id || "none"} className="border-b border-gray-100"><td className="py-0.5">{view.level === "company" ? divName(e.id) : ownerName(e.id)}</td><td className="text-end">{n0(e.value)}</td><td className="text-end">{share(e.value)}</td><td className="text-end">{e.low == null ? "—" : `${n0(e.low)} – ${n0(e.high)}`}</td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+            {acc && (
+              <div className="text-xs text-gray-600">
+                {L(`Accuracy, tested on the last ${acc.months.length} months: typical monthly error ±${pctText(acc.monthly || 0, 0)}, 3-month ±${pctText(acc.quarterly || 0, 0)}, 12-month total ±${pctText(acc.year || 0, 0)}. ERP sales only, without VAT; new customers are not forecast.`,
+                  `الدقة، مُختبرة على آخر ${acc.months.length} شهراً: الخطأ الشهري المعتاد ±${pctText(acc.monthly || 0, 0)}، لكل 3 أشهر ±${pctText(acc.quarterly || 0, 0)}، إجمالي 12 شهراً ±${pctText(acc.year || 0, 0)}. مبيعات ERP فقط، بدون ضريبة؛ العملاء الجدد غير متوقعين.`)}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Tons by product group, month by month (for production), folded by default. */
+function TonsGrid({ tons, L }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <Btn kind="link" onClick={() => setOpen((o) => !o)} data-testid="erpfc-tons-toggle">
+        {open ? L("Hide tons by month", "إخفاء الأطنان بالشهر") : L("Tons by product group, month by month", "الأطنان حسب مجموعة المنتجات، شهراً بشهر")}
+      </Btn>
+      {open && (
+        <div className="mt-2">
+          <Table testid="erpfc-tons" head={[L("Month", "الشهر"), ...tons.groups.map((g) => ({ label: g, right: true })), { label: L("Total", "الإجمالي"), right: true }]}>
+            {tons.rows.map((x) => (
+              <tr key={x.month}>
+                <Td>{monthLabel(x.month)}</Td>
+                {tons.groups.map((g) => <Td key={g} right>{t0(x[g])}</Td>)}
+                <Td right className="font-medium">{t0(tons.groups.reduce((a, g) => a + (Number(x[g]) || 0), 0))}</Td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+      )}
     </div>
   );
 }

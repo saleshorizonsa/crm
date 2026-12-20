@@ -149,13 +149,13 @@ export async function runDetail(runId) {
  * only the columns it shows, and the value back-test. Pages of lines are read
  * in parallel once the first page gives the count.
  */
-const PAGE_LINE_COLS = 'customer_key, customer_name, product_group, target_month, qty, value, status, division_id, owner_id, match_status';
+const PAGE_LINE_COLS = 'customer_key, customer_name, contact_id, product_group, target_month, qty, value, status, division_id, owner_id, match_status';
 export async function runForPage(runId) {
   const page = (from) => supabase.from('forecast_lines').select(PAGE_LINE_COLS, from === 0 ? { count: 'exact' } : undefined)
     .eq('run_id', runId).order('id').range(from, from + PAGE - 1);
   const [first, bt] = await Promise.all([
     page(0),
-    supabase.from('forecast_backtest').select('level, level_id, level_name, measure, model_wape, p80_abs_error').eq('run_id', runId).eq('measure', 'value'),
+    supabase.from('forecast_backtest').select('level, level_id, level_name, measure, model_wape, model_bias, bench_wape, p80_abs_error, months').eq('run_id', runId).eq('measure', 'value'),
   ]);
   if (first.error) fail(first.error);
   if (bt.error) fail(bt.error);
@@ -165,6 +165,41 @@ export async function runForPage(runId) {
   const more = await Promise.all(rest);
   more.forEach((r) => { if (r.error) fail(r.error); });
   return { lines: [...(first.data || []), ...more.flatMap((r) => r.data || [])], backtest: bt.data || [] };
+}
+
+/**
+ * Forecast page, Phase A: ERP monthly sales per customer code × product group from
+ * `fromMonth` ("yyyy-MM-01") on — forecast_source_months, the run's own source —
+ * read in parallel pages once the first page gives the count.
+ */
+export async function historyForPage(companyId, fromMonth) {
+  const call = (from, count) => supabase.rpc('forecast_source_months', { p_company: companyId }, count ? { count: 'exact' } : undefined)
+    .gte('month', fromMonth).order('month').order('customer_code').order('product_group').order('material_code').order('unit')
+    .range(from, from + PAGE - 1);
+  const first = await call(0, true);
+  if (first.error) fail(first.error);
+  const total = first.count ?? (first.data || []).length;
+  const rest = [];
+  for (let from = PAGE; from < total; from += PAGE) rest.push(call(from, false));
+  const more = await Promise.all(rest);
+  more.forEach((r) => { if (r.error) fail(r.error); });
+  return [...(first.data || []), ...more.flatMap((r) => r.data || [])];
+}
+
+/**
+ * What the page needs to put a history row under a division and a salesman by the
+ * model's rule: matched customers' meta, the product group list, owners' divisions.
+ */
+export async function attributionForPage(companyId) {
+  const divisions = await divisionNames(companyId);
+  const [meta, groupList, ownerDivisions] = await Promise.all([
+    all(() => supabase.rpc('forecast_customer_meta', { p_company: companyId })).catch(() => []),
+    listGroupDivisions(companyId).catch(() => ({ rows: [] })),
+    ownerDivisionMap(companyId, divisions),
+  ]);
+  const groupDivisions = new Map((groupList.rows || []).filter((g) => divisions[g.division_id])
+    .map((g) => [String(g.product_group).trim(), { id: g.division_id, name: divisions[g.division_id] }]));
+  return { meta, groupDivisions, ownerDivisions };
 }
 
 /**

@@ -237,8 +237,8 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
         <div className="space-y-6" data-testid="fc-detail">
           {run.status === "preview" && notReconciled && (
             <Note tone="warn" data-testid="fc-banner"><span className="font-semibold">{L("Not reconciled — preview only.", "غير مسوّاة — معاينة فقط.")}</span>{" "}
-              {L("This run uses ERP batches that Finance has not reconciled with the trial balance. It cannot be locked until every batch is reconciled.",
-                "يستخدم هذا التشغيل دفعات ERP لم تسوِّها المالية مع ميزان المراجعة. لا يمكن قفله حتى تُسوّى جميع الدفعات.")}</Note>
+              {L("This run uses ERP batches that are still Pending. Reconcile each batch on the Batches tab, then run the forecast again; a run can be locked only when every batch it used is reconciled.",
+                "يستخدم هذا التشغيل دفعات ERP ما زالت معلّقة. سوِّ كل دفعة من تبويب الدفعات ثم شغّل التوقع من جديد؛ لا يُقفل التشغيل إلا عندما تكون كل دفعاته مسوّاة.")}</Note>
           )}
           {run.status === "locked" && <Note tone="ok" data-testid="fc-locked">{L("Locked: this run can never be changed or deleted.", "مقفل: لا يمكن تعديل هذا التشغيل أو حذفه أبداً.")}</Note>}
           <div className="flex flex-wrap gap-2">

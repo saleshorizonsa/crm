@@ -371,7 +371,7 @@ const ForecastPage = () => {
         )}
 
         {activeView === "erp" && company?.id && (
-          <ErpForecastView companyId={company.id} canRun={canRunForecast(role)} />
+          <ErpForecastView companyId={company.id} companyName={company.name} canRun={canRunForecast(role)} />
         )}
 
         {activeView === "crm" && (<>
