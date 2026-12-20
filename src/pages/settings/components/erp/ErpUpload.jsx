@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import {
-  ERP_FIELDS, PREVIEW_ROWS, CHUNK_SIZE, detectMapping, mappingToHeaders, missingRequired, parseRows, templateSheets, requiredLabel,
+  ERP_FIELDS, PREVIEW_ROWS, CHUNK_SIZE, RULE, detectMapping, mappingToHeaders, missingRequired, parseRows, templateSheets, requiredLabel,
+  summarise, loadedMonths, newMonthsOnly,
 } from "../../../../utils/erpImport";
-import { importFile, lastHeaderMap } from "../../../../services/erpService";
+import { importFile, lastHeaderMap, productGroups, listBatches } from "../../../../services/erpService";
 import { Btn, Note, Section, Table, Td, SAR, monthLabel } from "./ui";
 
 /** Read a workbook from an uploaded file (Excel or CSV) into rows of cells. */
@@ -37,16 +38,23 @@ export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
   const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
   const [importError, setImportError] = useState("");
+  const [knownGroups, setKnownGroups] = useState([]);
+  const [loaded, setLoaded] = useState(new Set());     // months the company's batches already cover
+  const [onlyNew, setOnlyNew] = useState(true);
+  const loadLoaded = () => listBatches(companyId).then((b) => setLoaded(loadedMonths(b))).catch(() => {});
 
   useEffect(() => {
     let alive = true;
     lastHeaderMap(companyId).then((m) => { if (alive) setSaved(m); }).catch(() => {});
+    // The company's product groups, so "SANITARY" in a new file is stored as the "Sanitary" already there.
+    productGroups(companyId).then((g) => { if (alive) setKnownGroups((g || []).filter(Boolean)); }).catch(() => {});
+    listBatches(companyId).then((b) => { if (alive) setLoaded(loadedMonths(b)); }).catch(() => {});
     return () => { alive = false; };
   }, [companyId]);
 
   const onFile = async (e) => {
     const f = e.target.files?.[0];
-    setResult(null); setImportError(""); setReadError(""); setRows(null); setProgress(null);
+    setResult(null); setImportError(""); setReadError(""); setRows(null); setProgress(null); setOnlyNew(true);
     if (!f) return;
     setFile(f);
     try {
@@ -61,18 +69,25 @@ export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
 
   const headers = rows?.[0] || [];
   const missing = rows ? missingRequired(map) : [];
-  const parsed = useMemo(() => (rows && !missing.length ? parseRows(rows.slice(1), map) : null), [rows, map, missing.length]);
+  const parsed = useMemo(() => (rows && !missing.length ? parseRows(rows.slice(1), map, { knownGroups }) : null), [rows, map, missing.length, knownGroups]);
+  // Finance's report is cumulative: by default only the months not loaded yet are imported.
+  const split = useMemo(() => (parsed ? newMonthsOnly(parsed.lines, loaded) : null), [parsed, loaded]);
+  const overlap = !!split && split.skipped.length > 0;
+  const toImport = parsed ? (overlap && onlyNew ? split.fresh : parsed.lines) : [];
+  const summary = useMemo(() => summarise(toImport), [toImport]);
+  const skippedRange = overlap ? `${split.skipped.reduce((a, l) => (l.invoice_date < a ? l.invoice_date : a), split.skipped[0].invoice_date).slice(0, 7)} – ${split.skipped.reduce((a, l) => (l.invoice_date > a ? l.invoice_date : a), split.skipped[0].invoice_date).slice(0, 7)}` : "";
 
   const doImport = async () => {
-    if (!parsed?.lines.length) return;
+    if (!toImport.length) return;
     setBusy(true); setImportError(""); setResult(null);
     try {
       const r = await importFile({
-        companyId, fileName: file?.name || "upload", lines: parsed.lines,
+        companyId, fileName: file?.name || "upload", lines: toImport,
         headerMap: mappingToHeaders(map, headers), onProgress: setProgress,
       });
       setResult(r);
       setSaved(mappingToHeaders(map, headers));
+      loadLoaded();
       onImported?.(r);
     } catch (err) {
       setImportError(err.message || String(err));
@@ -84,7 +99,7 @@ export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
   return (
     <div className="space-y-6" data-testid="erp-upload">
       <Section title="Upload an ERP export"
-        sub="Excel or CSV, one row per invoice or credit-note line. Arabic or English headers. Uploading the same lines again adds nothing."
+        sub="Excel or CSV, one row per invoice or credit-note line: the template, or Finance's monthly sales report as it is. Arabic or English headers. Uploading the same lines again adds nothing."
         right={<Btn kind="secondary" onClick={downloadTemplate} data-testid="erp-template">Download template</Btn>}>
         <input type="file" accept=".xlsx,.xls,.csv" onChange={onFile} data-testid="erp-file" disabled={busy}
           className="block text-sm text-gray-700 file:mr-3 file:px-3 file:py-1.5 file:rounded-md file:border file:border-gray-300 file:bg-white file:text-sm" />
@@ -104,6 +119,7 @@ export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
                   onChange={(e) => setMap((m) => ({ ...m, [f.key]: Number(e.target.value) }))}
                   className="w-56 px-2 py-1 border border-gray-300 rounded-md bg-white text-sm">
                   <option value={-1}>— not in the file —</option>
+                  {f.rule && <option value={RULE}>{f.rule}</option>}
                   {headers.map((h, i) => <option key={i} value={i}>{String(h) || `(column ${i + 1})`}</option>)}
                 </select>
               </label>
@@ -119,9 +135,18 @@ export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
 
       {parsed && (
         <>
-          <Section title={`Preview — first ${Math.min(PREVIEW_ROWS, parsed.lines.length)} valid lines`}>
+          {overlap && (
+            <Note tone="info" data-testid="erp-overlap">
+              <p>This file also has {split.skipped.length.toLocaleString()} line{split.skipped.length === 1 ? "" : "s"} in months already loaded ({skippedRange}).</p>
+              <label className="mt-1 flex items-center gap-2">
+                <input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} data-testid="erp-only-new" />
+                Import only the months not loaded yet ({split.fresh.length.toLocaleString()} line{split.fresh.length === 1 ? "" : "s"}) — recommended
+              </label>
+            </Note>
+          )}
+          <Section title={`Preview — first ${Math.min(PREVIEW_ROWS, toImport.length)} lines to import`}>
             <Table testid="erp-preview" head={["Row", "Invoice", "Date", "Type", "Customer", "Material", "Group", { label: "Qty", right: true }, { label: "Net (SAR)", right: true }, "Internal", "Salesman"]}>
-              {parsed.lines.slice(0, PREVIEW_ROWS).map((l) => (
+              {toImport.slice(0, PREVIEW_ROWS).map((l) => (
                 <tr key={`${l.raw.row}`}>
                   <Td>{l.raw.row}</Td><Td>{l.invoice_no}</Td><Td>{l.invoice_date}</Td>
                   <Td>{l.doc_type === "credit_note" ? "Credit note" : "Invoice"}</Td>
@@ -134,10 +159,10 @@ export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
 
           <Section title="Check">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm" data-testid="erp-summary">
-              <div className="border rounded-md p-3"><div className="text-gray-500 text-xs">Valid lines</div><div className="font-semibold" data-testid="erp-sum-lines">{parsed.summary.lines.toLocaleString()}</div></div>
-              <div className="border rounded-md p-3"><div className="text-gray-500 text-xs">Net, internal excluded (SAR)</div><div className="font-semibold" data-testid="erp-sum-net">{SAR(parsed.summary.net, 2)}</div></div>
-              <div className="border rounded-md p-3"><div className="text-gray-500 text-xs">Internal / related party (SAR)</div><div className="font-semibold" data-testid="erp-sum-internal">{SAR(parsed.summary.internal, 2)}</div></div>
-              <div className="border rounded-md p-3"><div className="text-gray-500 text-xs">Period</div><div className="font-semibold">{parsed.summary.from || "—"} – {parsed.summary.to || "—"}</div></div>
+              <div className="border rounded-md p-3"><div className="text-gray-500 text-xs">Lines to import</div><div className="font-semibold" data-testid="erp-sum-lines">{summary.lines.toLocaleString()}</div></div>
+              <div className="border rounded-md p-3"><div className="text-gray-500 text-xs">Net, internal excluded (SAR)</div><div className="font-semibold" data-testid="erp-sum-net">{SAR(summary.net, 2)}</div></div>
+              <div className="border rounded-md p-3"><div className="text-gray-500 text-xs">Internal / related party (SAR)</div><div className="font-semibold" data-testid="erp-sum-internal">{SAR(summary.internal, 2)}</div></div>
+              <div className="border rounded-md p-3"><div className="text-gray-500 text-xs">Period</div><div className="font-semibold" data-testid="erp-sum-period">{summary.from || "—"} – {summary.to || "—"}</div></div>
             </div>
             {parsed.errors.length > 0 && (
               <Note tone="warn" data-testid="erp-errors">
@@ -149,9 +174,10 @@ export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
               </Note>
             )}
             <div className="flex items-center gap-3">
-              <Btn onClick={doImport} disabled={busy || !parsed.lines.length} data-testid="erp-import">
-                Import {parsed.lines.length.toLocaleString()} line{parsed.lines.length === 1 ? "" : "s"}
+              <Btn onClick={doImport} disabled={busy || !toImport.length} data-testid="erp-import">
+                Import {toImport.length.toLocaleString()} line{toImport.length === 1 ? "" : "s"}
               </Btn>
+              {overlap && onlyNew && !toImport.length && <span className="text-xs text-gray-600" data-testid="erp-nothing-new">Every month in this file is already loaded.</span>}
               {busy && progress && (
                 <span className="text-xs text-gray-600" data-testid="erp-progress">
                   {progress.stage === "totals" ? "Totalling…" : `${progress.done.toLocaleString()} of ${progress.total.toLocaleString()} (chunks of ${CHUNK_SIZE})`}
