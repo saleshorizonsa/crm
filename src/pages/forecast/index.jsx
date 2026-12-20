@@ -338,7 +338,7 @@ const ForecastPage = () => {
             <div>
               <h1 className="text-2xl font-bold text-foreground">{t("forecastPage.title")}</h1>
               <p className="text-sm text-muted-foreground mt-0.5">
-                {t("forecastPage.subtitle")}
+                {t(activeView === "erp" ? "forecastPage.subtitleErp" : "forecastPage.subtitle")}
               </p>
             </div>
 

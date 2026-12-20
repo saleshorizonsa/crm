@@ -2574,7 +2574,8 @@ export const translations = {
     // Forecast (granular)
     forecastPage: {
       title: "Forecast",
-      subtitle: "Advanced funnel analytics, AI predictions & insights",
+      subtitle: "CRM pipeline: open deals, AI predictions and insights",
+      subtitleErp: "Official 12-month sales forecast from ERP data",
       targetActive: "Target active",
       selectPeriod: "Select a period",
       selectPeriodHint: "Choose a date range above to view your forecast",
@@ -5363,7 +5364,8 @@ export const translations = {
     // Forecast (granular)
     forecastPage: {
       title: "التوقعات",
-      subtitle: "تحليلات متقدمة للقمع وتوقعات الذكاء الاصطناعي ورؤى",
+      subtitle: "خط الصفقات في النظام: الصفقات المفتوحة وتوقعات الذكاء الاصطناعي والرؤى",
+      subtitleErp: "توقع المبيعات الرسمي لـ12 شهراً من بيانات ERP",
       targetActive: "الهدف نشط",
       selectPeriod: "اختر فترة",
       selectPeriodHint: "اختر نطاقاً زمنياً أعلاه لعرض توقعاتك",
