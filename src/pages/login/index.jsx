@@ -232,7 +232,7 @@ const Login = () => {
       </aside>
 
       {/* SIGN-IN SIDE */}
-      <main className="relative z-10 -mt-20 flex flex-col px-4 pb-8 sm:px-8 lg:mt-0 lg:h-screen lg:overflow-y-auto lg:px-12 lg:py-6">
+      <main className="relative z-10 -mt-20 flex flex-col px-4 pb-8 sm:px-8 lg:mt-0 lg:h-screen lg:overflow-y-auto lg:px-12 lg:py-6 jl-noscroll [@media(max-height:719px)]:lg:py-4">
         {/* Desktop language switch: its own row, so it never sits on the card */}
         <div className="hidden lg:flex shrink-0 justify-end">{languageSwitch}</div>
         <div className="my-auto w-full lg:py-4">
