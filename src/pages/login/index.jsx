@@ -10,27 +10,65 @@ import { useLanguage } from "../../i18n";
 import { postLoginPath } from "../../utils/landingPath";
 import { loginCopy, riyadhGreeting } from "./loginCopy";
 
-// Login page — navy and gold. The brand panel's line art is a pipe
-// cross-section (rings), a nod to the PVC and steel the group makes; it drifts
-// slowly and stands still for anyone who asks the OS for reduced motion.
+// Login page — navy and gold, digital look. The brand panel shows a data
+// network with gold packets moving along its links over a rising trend line;
+// it all stands still for anyone who asks the OS for reduced motion.
 
 const NAVY = "#0A1B33";
 
 const PANEL_CSS = `
-@keyframes jl-spin { to { transform: rotate(360deg); } }
 @keyframes jl-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes jl-dash { to { stroke-dashoffset: -400; } }
-.jl-rings { transform-origin: 620px 620px; animation: jl-spin 240s linear infinite; }
-.jl-dash { animation: jl-dash 30s linear infinite; }
+@keyframes jl-flow { to { stroke-dashoffset: -600; } }
+@keyframes jl-pulse { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(3.4); opacity: 0; } }
+@keyframes jl-scan { from { transform: translateY(0); } to { transform: translateY(1040px); } }
+.jl-flow { animation: jl-flow 4s linear infinite; }
+.jl-flow-slow { animation: jl-flow 40s linear infinite; }
+.jl-pulse { transform-box: fill-box; transform-origin: center; animation: jl-pulse 3.2s ease-out infinite; }
+.jl-scan { animation: jl-scan 9s linear infinite; }
 .jl-rise { animation: jl-rise .7s cubic-bezier(.2,.7,.2,1) both; }
 .jl-noscroll { scrollbar-width: none; }
 .jl-noscroll::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .jl-rings, .jl-dash, .jl-rise { animation: none !important; }
+  .jl-flow, .jl-flow-slow, .jl-pulse, .jl-scan, .jl-rise { animation: none !important; }
+  .jl-scan { display: none; }
 }
 `;
 
-// Decorative background for the brand panel. aria-hidden: it says nothing.
+// Decorative background for the brand panel: a data network. Nodes are placed
+// by a fixed-seed generator (same picture on every load), denser toward the
+// bottom end corner so the headline side stays calm. Gold "packets" travel
+// along some links and a few gold nodes pulse. aria-hidden: it says nothing.
+const NETWORK = (() => {
+  let seed = 20261220;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const nodes = [];
+  while (nodes.length < 46) {
+    const x = rnd() * 800;
+    const y = rnd() * 800;
+    // keep most nodes toward the right and bottom (the text sits top-left)
+    if (x + y < 620 && rnd() > 0.18) continue;
+    if (nodes.some((n) => Math.hypot(n.x - x, n.y - y) < 58)) continue;
+    nodes.push({ x: Math.round(x), y: Math.round(y) });
+  }
+  const links = [];
+  const seen = new Set();
+  nodes.forEach((a, i) => {
+    nodes
+      .map((b, j) => ({ j, d: Math.hypot(a.x - b.x, a.y - b.y) }))
+      .filter((o) => o.j !== i)
+      .sort((p, q) => p.d - q.d)
+      .slice(0, 3)
+      .forEach(({ j, d }) => {
+        const key = i < j ? `${i}-${j}` : `${j}-${i}`;
+        if (d < 190 && !seen.has(key)) {
+          seen.add(key);
+          links.push({ a: nodes[i], b: nodes[j] });
+        }
+      });
+  });
+  return { nodes, links };
+})();
+
 const BrandArt = () => (
   <svg
     aria-hidden="true"
@@ -39,45 +77,95 @@ const BrandArt = () => (
     viewBox="0 0 800 800"
   >
     <defs>
-      <radialGradient id="jl-glow" cx="78%" cy="80%" r="60%">
-        <stop offset="0%" stopColor="#C9A84C" stopOpacity="0.22" />
-        <stop offset="45%" stopColor="#1C3A66" stopOpacity="0.35" />
+      <radialGradient id="jl-glow" cx="80%" cy="78%" r="62%">
+        <stop offset="0%" stopColor="#C9A84C" stopOpacity="0.20" />
+        <stop offset="45%" stopColor="#1C3A66" stopOpacity="0.40" />
         <stop offset="100%" stopColor={NAVY} stopOpacity="0" />
       </radialGradient>
-      <pattern id="jl-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-        <path d="M40 0H0V40" fill="none" stroke="#FFFFFF" strokeOpacity="0.035" strokeWidth="1" />
+      <pattern id="jl-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+        <path d="M32 0H0V32" fill="none" stroke="#FFFFFF" strokeOpacity="0.035" strokeWidth="1" />
       </pattern>
-      <linearGradient id="jl-gold" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#E6C77A" />
-        <stop offset="100%" stopColor="#B8923A" />
+      <pattern id="jl-dots" width="32" height="32" patternUnits="userSpaceOnUse">
+        <circle cx="0" cy="0" r="1.1" fill="#FFFFFF" fillOpacity="0.10" />
+      </pattern>
+      <linearGradient id="jl-trend" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#C9A84C" stopOpacity="0.20" />
+        <stop offset="100%" stopColor="#C9A84C" stopOpacity="0" />
+      </linearGradient>
+      <linearGradient id="jl-calm" x1="0" y1="0" x2="1" y2="0.35">
+        <stop offset="0%" stopColor={NAVY} stopOpacity="0.92" />
+        <stop offset="40%" stopColor={NAVY} stopOpacity="0.7" />
+        <stop offset="72%" stopColor={NAVY} stopOpacity="0" />
+      </linearGradient>
+      <linearGradient id="jl-scan" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#E6C77A" stopOpacity="0" />
+        <stop offset="50%" stopColor="#E6C77A" stopOpacity="0.07" />
+        <stop offset="100%" stopColor="#E6C77A" stopOpacity="0" />
       </linearGradient>
     </defs>
+
     <rect width="800" height="800" fill="url(#jl-grid)" />
+    <rect width="800" height="800" fill="url(#jl-dots)" />
     <rect width="800" height="800" fill="url(#jl-glow)" />
-    <g className="jl-rings" fill="none">
-      {[90, 150, 205, 255, 300, 340, 375, 405, 430].map((r, i) => (
-        <circle
-          key={r}
-          cx="620"
-          cy="620"
-          r={r}
-          stroke={i % 3 === 0 ? "url(#jl-gold)" : "#FFFFFF"}
-          strokeOpacity={i % 3 === 0 ? 0.55 - i * 0.04 : 0.07}
-          strokeWidth={i % 3 === 0 ? 1.4 : 1}
-          strokeDasharray={i % 3 === 1 ? "2 10" : undefined}
-        />
+
+    {/* a rising sales trend along the bottom */}
+    <path
+      d="M0 760 L90 742 L170 750 L250 716 L330 724 L410 684 L490 690 L570 640 L650 652 L730 598 L800 560 L800 800 L0 800 Z"
+      fill="url(#jl-trend)"
+    />
+    <path
+      className="jl-flow-slow"
+      d="M0 760 L90 742 L170 750 L250 716 L330 724 L410 684 L490 690 L570 640 L650 652 L730 598 L800 560"
+      fill="none"
+      stroke="#C9A84C"
+      strokeOpacity="0.55"
+      strokeWidth="1.5"
+      strokeDasharray="5 7"
+    />
+
+    {/* network links, with gold packets travelling along every third one */}
+    <g fill="none">
+      {NETWORK.links.map(({ a, b }, i) => (
+        <line key={`l${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#FFFFFF" strokeOpacity="0.09" strokeWidth="1" />
       ))}
-      <circle
-        className="jl-dash"
-        cx="620"
-        cy="620"
-        r="480"
-        stroke="url(#jl-gold)"
-        strokeOpacity="0.35"
-        strokeWidth="1.2"
-        strokeDasharray="120 280"
-      />
+      {NETWORK.links.map(({ a, b }, i) =>
+        i % 3 === 0 ? (
+          <line
+            key={`p${i}`}
+            className="jl-flow"
+            x1={a.x}
+            y1={a.y}
+            x2={b.x}
+            y2={b.y}
+            stroke="#E6C77A"
+            strokeOpacity="0.85"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeDasharray="10 590"
+            style={{ animationDuration: `${(3 + (i % 5) * 0.9).toFixed(1)}s`, animationDelay: `${-(i % 7)}s` }}
+          />
+        ) : null
+      )}
     </g>
+
+    {/* nodes; every seventh is a gold hub with a pulse */}
+    {NETWORK.nodes.map((n, i) =>
+      i % 7 === 0 ? (
+        <g key={`n${i}`}>
+          <circle className="jl-pulse" cx={n.x} cy={n.y} r="5" fill="none" stroke="#E6C77A" strokeOpacity="0.7" style={{ animationDelay: `${-(i % 4) * 0.8}s` }} />
+          <circle cx={n.x} cy={n.y} r="3.6" fill="#E6C77A" />
+          <circle cx={n.x} cy={n.y} r="9" fill="#E6C77A" fillOpacity="0.12" />
+        </g>
+      ) : (
+        <circle key={`n${i}`} cx={n.x} cy={n.y} r={i % 2 ? 2 : 2.6} fill="#FFFFFF" fillOpacity={i % 2 ? 0.35 : 0.55} />
+      )
+    )}
+
+    {/* calm the side where the headline sits */}
+    <rect width="800" height="800" fill="url(#jl-calm)" />
+
+    {/* a soft scan line moving down the panel */}
+    <rect className="jl-scan" x="0" y="-120" width="800" height="120" fill="url(#jl-scan)" />
   </svg>
 );
 
