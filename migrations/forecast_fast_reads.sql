@@ -1,8 +1,12 @@
 -- ============================================================================
 -- forecast_fast_reads — a forecast run's lines, back-test and month factors read
 -- with ONE access check per run instead of one per row.
--- NOT APPLIED. Written 2026-12-20. Needs migrations/forecast_phase1.sql (applied).
--- The app works the same before and after; it is only slower before.
+-- APPLIED 2026-12-20 to the live database (Supabase migration forecast_fast_reads), on the
+-- user's request. Before/after fingerprints (count + md5 of lines, back-test, factors) identical
+-- for admin, director, head, manager and salesman users across 3 companies; reads 1.3 s -> 3-10 ms.
+-- VERIFY: 6 policies per run. Write check (rolled back): director can insert a line, manager refused.
+-- Forecast page ERP view on Preview: 1.9 s (was 8.6-10.7 s).
+-- Written 2026-12-20. Needs migrations/forecast_phase1.sql (applied).
 --
 -- WHY: the read and write policies on forecast_lines, forecast_month_factors and
 -- forecast_backtest call erp_can_access(forecast_run_company(run_id)) for every
