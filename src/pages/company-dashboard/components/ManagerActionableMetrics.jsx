@@ -158,7 +158,7 @@ const ManagerActionableMetrics = ({
                 {t("dashboard.totalDealsInProgress")}
               </p>
             </div>
-            <Icon name="pipeline" className="w-8 h-8 text-purple-200" />
+            <Icon name="Funnel" className="w-8 h-8 text-purple-200" />
           </div>
         </div>
 
@@ -171,7 +171,7 @@ const ManagerActionableMetrics = ({
               </p>
               <p className="text-orange-100 text-xs mt-1">{t("dashboard.teamAverageLabel")}</p>
             </div>
-            <Icon name="percentage" className="w-8 h-8 text-orange-200" />
+            <Icon name="Percent" className="w-8 h-8 text-orange-200" />
           </div>
         </div>
       </div>

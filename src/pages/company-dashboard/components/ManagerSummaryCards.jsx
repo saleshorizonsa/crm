@@ -134,7 +134,7 @@ const ManagerSummaryCards = ({
       title: t("dashboard.activePipeline"),
       value: metrics.activeDealsCount.toString(),
       subtitle: formatCurrency(metrics.activePipelineValue),
-      icon: "pipeline",
+      icon: "Funnel",
       color: "bg-gradient-to-r from-purple-500 to-indigo-600",
       textColor: "text-purple-100",
       trend: metrics.activeDealsCount > 5 ? "positive" : "neutral",
