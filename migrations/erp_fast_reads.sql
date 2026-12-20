@@ -1,6 +1,10 @@
 -- ============================================================================
 -- erp_fast_reads — the ERP data screens' read helpers with ONE access check.
--- NOT APPLIED. Written 2026-12-20. Needs migrations/erp_invoice_data.sql (applied).
+-- APPLIED 2026-12-20 to the live database (Supabase migration erp_fast_reads), on the
+-- user's request. Before/after fingerprints of all five reads identical for Nader, Mohamed
+-- Kamal and a salesman; VERIFY: 5 definer, authenticated yes, anon no; SQL editor 0 rows.
+-- Match customers loads in ~2 s as Nader (was a timeout).
+-- Written 2026-12-20. Needs migrations/erp_invoice_data.sql (applied).
 --
 -- WHY: on 20 Dec 2026 Settings → ERP data → Match customers showed "canceling
 -- statement due to statement timeout" on production. The screen's helpers are
