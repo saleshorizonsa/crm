@@ -171,25 +171,25 @@ const Login = () => {
   );
 
   return (
-    <div className="relative min-h-screen bg-[#F5F3EE] lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+    <div className="relative min-h-screen bg-[#F5F3EE] lg:grid lg:h-screen lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:overflow-hidden">
       <style>{PANEL_CSS}</style>
 
       {/* Language switch — top end corner (over navy on phones, over the form side on desktop) */}
       <div className="absolute top-5 end-5 z-20 lg:top-7 lg:end-8">{languageSwitch}</div>
 
       {/* BRAND PANEL */}
-      <aside className="relative overflow-hidden text-white" style={{ background: NAVY }}>
+      <aside className="relative overflow-hidden text-white lg:h-screen" style={{ background: NAVY }}>
         <BrandArt />
-        <div className="relative z-10 flex flex-col px-6 pt-6 pb-28 sm:px-10 lg:min-h-screen lg:px-14 lg:py-12 xl:px-20">
+        <div className="relative z-10 flex flex-col px-6 pt-6 pb-28 sm:px-10 lg:h-full lg:overflow-y-auto lg:px-14 lg:py-10 xl:px-20">
           <Wordmark copy={copy} />
 
-          <div className="mt-10 lg:my-auto lg:py-12 max-w-xl">
+          <div className="mt-10 lg:my-auto lg:py-6 max-w-xl">
             <p className="jl-rise text-[12px] uppercase tracking-[0.2em] text-[#C9A84C]" style={{ animationDelay: "60ms" }}>
               {greeting} <span className="text-white/35">·</span>{" "}
               <span className="text-white/60 normal-case tracking-normal">{date}</span>
             </p>
             <h2
-              className="jl-rise mt-4 text-[30px] font-semibold leading-[1.15] tracking-tight sm:text-4xl lg:text-[46px] lg:leading-[1.1]"
+              className="jl-rise mt-4 text-[30px] font-semibold leading-[1.15] tracking-tight sm:text-4xl lg:text-[40px] lg:leading-[1.1] xl:text-[46px]"
               style={{ animationDelay: "140ms" }}
             >
               {copy.headline[0]}
@@ -203,11 +203,11 @@ const Login = () => {
             </p>
 
             {/* Highlights — desktop only, so phones reach the form quickly */}
-            <ul className="hidden lg:grid mt-10 gap-3">
+            <ul className="hidden lg:grid mt-8 gap-2.5">
               {copy.highlights.map((h, i) => (
                 <li
                   key={h.title}
-                  className="jl-rise group flex items-start gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.035] p-4 backdrop-blur-sm transition-colors hover:border-[#C9A84C]/40 hover:bg-white/[0.06]"
+                  className="jl-rise group flex items-start gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.035] px-4 py-3 backdrop-blur-sm transition-colors hover:border-[#C9A84C]/40 hover:bg-white/[0.06]"
                   style={{ animationDelay: `${320 + i * 90}ms` }}
                 >
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#C9A84C]/15 text-[#E6C77A] ring-1 ring-[#C9A84C]/30">
@@ -222,24 +222,16 @@ const Login = () => {
             </ul>
           </div>
 
-          {/* Bottom: daily quote (English) and the divisions */}
-          <div className="hidden lg:flex flex-col gap-8">
+          {/* Bottom: daily quote (English only; hidden on short screens so the page never scrolls) */}
+          <div className="hidden lg:block [@media(max-height:719px)]:lg:hidden">
             {!isRTL && <DailyQuote />}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] uppercase tracking-[0.25em] text-white/40" dir="ltr">
-              {copy.divisions.map((d, i) => (
-                <React.Fragment key={d}>
-                  {i > 0 && <span className="h-1 w-1 rounded-full bg-[#C9A84C]/60" />}
-                  <span>{d}</span>
-                </React.Fragment>
-              ))}
-            </div>
           </div>
         </div>
       </aside>
 
       {/* SIGN-IN SIDE */}
-      <main className="relative z-10 -mt-20 flex flex-col px-4 pb-8 sm:px-8 lg:mt-0 lg:min-h-screen lg:px-12 lg:py-10">
-        <div className="my-auto w-full pt-0 lg:pt-12">
+      <main className="relative z-10 -mt-20 flex flex-col px-4 pb-8 sm:px-8 lg:mt-0 lg:h-screen lg:overflow-y-auto lg:px-12 lg:py-10">
+        <div className="my-auto w-full">
           <div className="jl-rise relative mx-auto w-full max-w-[440px] overflow-hidden rounded-3xl bg-white p-7 shadow-[0_30px_80px_-30px_rgba(10,27,51,0.45)] ring-1 ring-slate-900/5 sm:p-10">
             <div aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#B8923A] via-[#E6C77A] to-[#B8923A]" />
 
