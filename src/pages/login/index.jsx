@@ -23,6 +23,8 @@ const PANEL_CSS = `
 .jl-rings { transform-origin: 620px 620px; animation: jl-spin 240s linear infinite; }
 .jl-dash { animation: jl-dash 30s linear infinite; }
 .jl-rise { animation: jl-rise .7s cubic-bezier(.2,.7,.2,1) both; }
+.jl-noscroll { scrollbar-width: none; }
+.jl-noscroll::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .jl-rings, .jl-dash, .jl-rise { animation: none !important; }
 }
@@ -174,13 +176,13 @@ const Login = () => {
     <div className="relative min-h-screen bg-[#F5F3EE] lg:grid lg:h-screen lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:overflow-hidden">
       <style>{PANEL_CSS}</style>
 
-      {/* Language switch — top end corner (over navy on phones, over the form side on desktop) */}
-      <div className="absolute top-5 end-5 z-20 lg:top-7 lg:end-8">{languageSwitch}</div>
+      {/* Language switch on phones — top end corner, over the navy band (desktop has its own in the form column) */}
+      <div className="absolute top-5 end-5 z-20 lg:hidden">{languageSwitch}</div>
 
       {/* BRAND PANEL */}
       <aside className="relative overflow-hidden text-white lg:h-screen" style={{ background: NAVY }}>
         <BrandArt />
-        <div className="relative z-10 flex flex-col px-6 pt-6 pb-28 sm:px-10 lg:h-full lg:overflow-y-auto lg:px-14 lg:py-10 xl:px-20">
+        <div className="relative z-10 flex flex-col px-6 pt-6 pb-28 sm:px-10 jl-noscroll lg:h-full lg:overflow-y-auto lg:px-14 lg:py-10 xl:px-20 [@media(max-height:719px)]:lg:py-7">
           <Wordmark copy={copy} />
 
           <div className="mt-10 lg:my-auto lg:py-6 max-w-xl">
@@ -203,7 +205,7 @@ const Login = () => {
             </p>
 
             {/* Highlights — desktop only, so phones reach the form quickly */}
-            <ul className="hidden lg:grid mt-8 gap-2.5">
+            <ul className="hidden lg:grid mt-8 gap-2.5 [@media(max-height:659px)]:lg:hidden">
               {copy.highlights.map((h, i) => (
                 <li
                   key={h.title}
@@ -230,9 +232,11 @@ const Login = () => {
       </aside>
 
       {/* SIGN-IN SIDE */}
-      <main className="relative z-10 -mt-20 flex flex-col px-4 pb-8 sm:px-8 lg:mt-0 lg:h-screen lg:overflow-y-auto lg:px-12 lg:py-10">
-        <div className="my-auto w-full">
-          <div className="jl-rise relative mx-auto w-full max-w-[440px] overflow-hidden rounded-3xl bg-white p-7 shadow-[0_30px_80px_-30px_rgba(10,27,51,0.45)] ring-1 ring-slate-900/5 sm:p-10">
+      <main className="relative z-10 -mt-20 flex flex-col px-4 pb-8 sm:px-8 lg:mt-0 lg:h-screen lg:overflow-y-auto lg:px-12 lg:py-6">
+        {/* Desktop language switch: its own row, so it never sits on the card */}
+        <div className="hidden lg:flex shrink-0 justify-end">{languageSwitch}</div>
+        <div className="my-auto w-full lg:py-4">
+          <div className="jl-rise relative mx-auto w-full max-w-[440px] overflow-hidden rounded-3xl bg-white p-7 shadow-[0_30px_80px_-30px_rgba(10,27,51,0.45)] ring-1 ring-slate-900/5 sm:p-10 [@media(max-height:719px)]:lg:px-10 [@media(max-height:719px)]:lg:py-7">
             <div aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#B8923A] via-[#E6C77A] to-[#B8923A]" />
 
             {currentStep === "login" ? (
@@ -255,7 +259,7 @@ const Login = () => {
             )}
           </div>
 
-          <div className="mx-auto mt-6 flex max-w-[440px] flex-col items-center gap-2 text-center text-xs text-slate-500">
+          <div className="mx-auto mt-6 [@media(max-height:719px)]:lg:mt-4 flex max-w-[440px] flex-col items-center gap-2 text-center text-xs text-slate-500">
             <span className="inline-flex items-center gap-1.5">
               <Icon name="ShieldCheck" size={14} className="text-[#B8923A]" />
               {copy.staffOnly}
