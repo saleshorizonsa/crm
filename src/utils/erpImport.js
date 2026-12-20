@@ -12,10 +12,26 @@
  * Credit notes are stored NEGATIVE (amount and quantity) whether the ERP
  * exports them positive or negative. Internal / related-party sales are kept
  * but flagged; every total and view excludes them.
+ *
+ * Finance's monthly sales report (JASCO PVC, from Dec 2026) is read as it is:
+ * its "(NEW)" customer and item-group columns and "QTY in TON" are matched by
+ * exact header; a column it does not have can be filled by a RULE instead
+ * (RULE = -2 in the mapping): document type from the amount's sign, internal
+ * = No on every line, unit = TON when the quantity column is in tons. Its
+ * product groups lose their "1- " numbering, and take the spelling the company
+ * already uses ("SANITARY" → "Sanitary"). Quantities are read to 4 decimals
+ * and amounts to 2 (toFixed), as the earlier uploads were prepared; the
+ * database keeps 3 and 2.
+ * Finance's file is cumulative (2021 to the latest month), so the screen
+ * imports only the months not loaded yet (newMonthsOnly).
  */
 
 // ── the columns ──────────────────────────────────────────────────────────────
 // required: the import refuses a file without it. recommended: used when present.
+// `exact`: headers matched only when equal (never "contained"), checked with the
+// aliases in the exact pass. `rule`: what the field takes when the file has no
+// such column (mapping value RULE).
+export const RULE = -2;
 export const ERP_FIELDS = [
   { key: 'invoice_no', label: 'Invoice number', ar: 'رقم الفاتورة', required: true,
     aliases: ['invoice number', 'invoice no', 'invoice no.', 'invoice #', 'invoice', 'billing document', 'document number', 'doc no', 'رقم الفاتورة', 'رقم المستند', 'الفاتورة'] },
@@ -24,27 +40,35 @@ export const ERP_FIELDS = [
   { key: 'order_date', label: 'Order date', ar: 'تاريخ الطلب', required: false,
     aliases: ['order date', 'sales order date', 'so date', 'تاريخ الطلب', 'تاريخ امر البيع', 'تاريخ أمر البيع'] },
   { key: 'customer_code', label: 'Customer code', ar: 'رقم العميل', required: true,
-    aliases: ['customer code', 'customer no', 'customer number', 'customer id', 'sold-to party', 'sold to', 'account code', 'كود العميل', 'رقم العميل', 'رمز العميل'] },
+    aliases: ['customer code', 'customer no', 'customer number', 'customer id', 'sold-to party', 'sold to', 'account code', 'كود العميل', 'رقم العميل', 'رمز العميل'],
+    exact: ['customer number (new)', 'customer code (new)', 'customer no (new)'] },
   { key: 'customer_name', label: 'Customer name', ar: 'اسم العميل', required: true,
-    aliases: ['customer name', 'customer', 'sold-to name', 'account name', 'اسم العميل', 'العميل'] },
+    aliases: ['customer name', 'customer', 'sold-to name', 'account name', 'اسم العميل', 'العميل'],
+    exact: ['customer name (new)'] },
   { key: 'customer_group_code', label: 'Customer group code', ar: 'رمز مجموعة العملاء', required: false,
     aliases: ['customer group code', 'customer group', 'group code', 'parent code', 'رمز مجموعة العملاء', 'مجموعة العملاء', 'كود المجموعة'] },
   { key: 'material_code', label: 'Material code', ar: 'رمز المادة', required: true,
-    aliases: ['material code', 'material', 'material no', 'item code', 'product code', 'sku', 'رمز المادة', 'كود المادة', 'رقم المادة', 'كود الصنف', 'رقم الصنف'] },
+    aliases: ['material code', 'material', 'material no', 'item code', 'product code', 'sku', 'رمز المادة', 'كود المادة', 'رقم المادة', 'كود الصنف', 'رقم الصنف'],
+    exact: ['item', 'item (new)'] },
   { key: 'product_group', label: 'Product group', ar: 'مجموعة المنتج', required: true,
-    aliases: ['product group', 'material group', 'item group', 'category', 'مجموعة المنتج', 'مجموعة المواد', 'مجموعة الصنف', 'الفئة'] },
+    aliases: ['product group', 'material group', 'item group', 'category', 'مجموعة المنتج', 'مجموعة المواد', 'مجموعة الصنف', 'الفئة'],
+    exact: ['item group (new)', 'product group (new)'] },
   { key: 'quantity', label: 'Quantity', ar: 'الكمية', required: true,
-    aliases: ['quantity', 'qty', 'billed quantity', 'invoiced quantity', 'الكمية'] },
+    aliases: ['quantity', 'qty', 'billed quantity', 'invoiced quantity', 'الكمية'],
+    exact: ['qty in ton', 'qty in tons', 'quantity in ton', 'quantity in tons', 'quantity (ton)', 'qty (ton)'] },
   { key: 'unit', label: 'Unit', ar: 'الوحدة', required: true,
-    aliases: ['unit', 'uom', 'unit of measure', 'sales unit', 'base unit', 'الوحدة', 'وحدة القياس'] },
+    aliases: ['unit', 'uom', 'unit of measure', 'sales unit', 'base unit', 'الوحدة', 'وحدة القياس'],
+    rule: 'TON (the quantity column is in tons)' },
   { key: 'net_amount', label: 'Net amount without VAT (SAR)', ar: 'صافي المبلغ بدون ضريبة', required: true,
     aliases: ['net amount without vat (sar)', 'net amount without vat', 'net amount', 'net value', 'net sales', 'amount excl vat', 'amount without vat', 'net', 'صافي المبلغ بدون ضريبة', 'صافي المبلغ', 'المبلغ بدون ضريبة', 'صافي القيمة', 'المبلغ الصافي'] },
   { key: 'salesman', label: 'Salesman code or name', ar: 'المندوب', required: true,
     aliases: ['salesman code or name', 'salesman', 'salesman code', 'salesman name', 'sales employee', 'sales rep', 'sales person', 'المندوب', 'مندوب المبيعات', 'البائع', 'رمز المندوب', 'اسم المندوب'] },
   { key: 'doc_type', label: 'Document type', ar: 'نوع المستند', required: true,
-    aliases: ['document type', 'doc type', 'billing type', 'type', 'نوع المستند', 'نوع الوثيقة', 'النوع'] },
+    aliases: ['document type', 'doc type', 'billing type', 'type', 'نوع المستند', 'نوع الوثيقة', 'النوع'],
+    rule: 'From the amount: negative = Credit note' },
   { key: 'is_internal', label: 'Internal or related-party sale', ar: 'بيع داخلي أو لطرف ذي علاقة', required: true,
-    aliases: ['internal or related-party sale', 'internal or related party sale', 'internal sale', 'related party', 'related-party', 'internal', 'intercompany', 'بيع داخلي أو لطرف ذي علاقة', 'بيع داخلي', 'طرف ذو علاقة', 'داخلي'] },
+    aliases: ['internal or related-party sale', 'internal or related party sale', 'internal sale', 'related party', 'related-party', 'internal', 'intercompany', 'بيع داخلي أو لطرف ذي علاقة', 'بيع داخلي', 'طرف ذو علاقة', 'داخلي'],
+    rule: 'No on every line (no internal sales)' },
   { key: 'region', label: 'Region or city', ar: 'المنطقة أو المدينة', required: false,
     aliases: ['region or city', 'region', 'city', 'area', 'المنطقة أو المدينة', 'المنطقة', 'المدينة'] },
 ];
@@ -67,27 +91,33 @@ export function normHeader(h) {
     .trim();
 }
 
+/** A quantity header that says the quantity is in tons ("QTY in TON", "Quantity (tons)"). */
+export const isTonHeader = (h) => /\b(ton|tons|tonne|tonnes|طن)\b/.test(normHeader(h));
+
 /**
  * Which file column feeds which field. `saved` (the company's last mapping,
  * { field: header }) wins where that header is still in the file; otherwise
  * an exact alias match, then a contained alias (longest alias first).
- * Returns { field: columnIndex }.
+ * Then the rules: a quantity in tons sets the unit to TON (unless the saved
+ * mapping named a unit column); a missing document type or internal column
+ * takes its rule. Returns { field: columnIndex | RULE }.
  */
 export function detectMapping(headers, saved = null) {
   const H = (headers || []).map(normHeader);
   const map = {};
   const used = new Set();
+  const fromSaved = new Set();
   if (saved) {
     for (const f of ERP_FIELDS) {
       const want = saved[f.key];
       if (want == null) continue;
       const i = H.indexOf(normHeader(want));
-      if (i >= 0 && !used.has(i)) { map[f.key] = i; used.add(i); }
+      if (i >= 0 && !used.has(i)) { map[f.key] = i; used.add(i); fromSaved.add(f.key); }
     }
   }
   for (const f of ERP_FIELDS) {
     if (map[f.key] != null) continue;
-    const al = f.aliases.map(normHeader);
+    const al = [...(f.exact || []), ...f.aliases].map(normHeader);
     const i = H.findIndex((h, k) => !used.has(k) && al.includes(h));
     if (i >= 0) { map[f.key] = i; used.add(i); }
   }
@@ -97,11 +127,14 @@ export function detectMapping(headers, saved = null) {
     const i = H.findIndex((h, k) => !used.has(k) && h && al.some((a) => h.includes(a)));
     if (i >= 0) { map[f.key] = i; used.add(i); }
   }
+  if (map.quantity != null && isTonHeader(headers[map.quantity]) && !fromSaved.has('unit')) map.unit = RULE;
+  if (map.doc_type == null) map.doc_type = RULE;
+  if (map.is_internal == null) map.is_internal = RULE;
   return map;
 }
 /** The mapping as { field: header text }, to remember for the company's next file. */
 export const mappingToHeaders = (map, headers) => Object.fromEntries(Object.entries(map).filter(([, i]) => i != null && i >= 0).map(([k, i]) => [k, String(headers[i] ?? '')]));
-export const missingRequired = (map) => REQUIRED_FIELDS.filter((k) => map[k] == null || map[k] < 0);
+export const missingRequired = (map) => REQUIRED_FIELDS.filter((k) => map[k] == null || (map[k] < 0 && !(map[k] === RULE && ERP_FIELDS.find((f) => f.key === k)?.rule)));
 
 // ── values ───────────────────────────────────────────────────────────────────
 const pad = (n) => String(n).padStart(2, '0');
@@ -171,6 +204,17 @@ export function parseYesNo(v) {
   if (['no', 'n', 'false', '0', 'external', 'لا', 'خارجي'].includes(s)) return false;
   return null;
 }
+/**
+ * A product group as stored: the "1- " / "12 - " numbering of Finance's report
+ * removed, and the company's existing spelling when one matches regardless of
+ * case ("SANITARY" → "Sanitary"). `known`: the company's product groups.
+ */
+export function cleanGroup(v, known = []) {
+  const s = toLatinDigits(String(v ?? '')).replace(/\s+/g, ' ').trim().replace(/^\d{1,3}\s*[-–.)]\s+(?=\S)/, '').trim();
+  if (!s) return null;
+  const k = (known || []).find((g) => g && String(g).toLowerCase() === s.toLowerCase());
+  return k ? String(k) : s;
+}
 const text = (v) => {
   if (v == null) return '';
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(v);
@@ -200,7 +244,7 @@ const lineKey = (l) => [l.invoice_no, l.invoice_date, l.customer_code, l.materia
  * Returns { lines, errors, summary }. A row with any error is NOT imported;
  * errors carry the spreadsheet row number (header = row 1).
  */
-export function parseRows(rows, map, { firstRowNumber = 2 } = {}) {
+export function parseRows(rows, map, { firstRowNumber = 2, knownGroups = [] } = {}) {
   const lines = [];
   const errors = [];
   const seen = new Map();
@@ -220,13 +264,15 @@ export function parseRows(rows, map, { firstRowNumber = 2 } = {}) {
     const rawOrder = get(r, 'order_date');
     const order_date = rawOrder == null || text(rawOrder) === '' ? null : parseDate(rawOrder);
     if (rawOrder != null && text(rawOrder) !== '' && !order_date) why.push(`order date "${text(rawOrder)}" is not a date`);
-    const qty = parseNumber(get(r, 'quantity'));
-    if (qty == null) why.push(`quantity "${text(get(r, 'quantity'))}" is not a number`);
+    // A blank quantity is a value-only line (a discount or price correction): 0.
+    const rawQty = get(r, 'quantity');
+    const qty = rawQty == null || text(rawQty) === '' ? 0 : parseNumber(rawQty);
+    if (qty == null) why.push(`quantity "${text(rawQty)}" is not a number`);
     const amt = parseNumber(get(r, 'net_amount'));
     if (amt == null) why.push(`net amount "${text(get(r, 'net_amount'))}" is not a number`);
-    const doc_type = parseDocType(get(r, 'doc_type'));
-    if (!doc_type) why.push(`document type "${text(get(r, 'doc_type'))}" is neither Invoice nor Credit note`);
-    const is_internal = parseYesNo(get(r, 'is_internal'));
+    const doc_type = map.doc_type === RULE ? (amt == null ? null : amt < 0 ? 'credit_note' : 'invoice') : parseDocType(get(r, 'doc_type'));
+    if (!doc_type && map.doc_type !== RULE) why.push(`document type "${text(get(r, 'doc_type'))}" is neither Invoice nor Credit note`);
+    const is_internal = map.is_internal === RULE ? false : parseYesNo(get(r, 'is_internal'));
     if (is_internal == null) why.push(`internal "${text(get(r, 'is_internal'))}" is neither Yes nor No`);
     if (why.length) { errors.push({ row: rowNo, reasons: why }); return; }
     // Credit notes negative, invoices positive — whatever sign the export used.
@@ -242,10 +288,10 @@ export function parseRows(rows, map, { firstRowNumber = 2 } = {}) {
       customer_name: text(get(r, 'customer_name')) || null,
       customer_group_code: text(get(r, 'customer_group_code')) || null,
       material_code,
-      product_group: text(get(r, 'product_group')) || null,
-      quantity: sign * Math.abs(qty),
-      unit: text(get(r, 'unit')) || null,
-      net_amount: Math.round(sign * Math.abs(amt) * 100) / 100,
+      product_group: cleanGroup(get(r, 'product_group'), knownGroups),
+      quantity: sign * Number(Math.abs(qty).toFixed(4)),
+      unit: map.unit === RULE ? 'TON' : (text(get(r, 'unit')) || null),
+      net_amount: sign * Number(Math.abs(amt).toFixed(2)),
       doc_type,
       is_internal,
       salesman_raw: text(get(r, 'salesman')) || null,
@@ -259,6 +305,29 @@ export function parseRows(rows, map, { firstRowNumber = 2 } = {}) {
     lines.push(line);
   });
   return { lines, errors, summary: summarise(lines) };
+}
+
+/** Every month (yyyy-MM) from `from` to `to` (dates or months), inclusive. */
+export function monthsBetween(from, to) {
+  if (!from || !to) return [];
+  let [y, m] = String(from).slice(0, 7).split('-').map(Number);
+  const [ty, tm] = String(to).slice(0, 7).split('-').map(Number);
+  const out = [];
+  while (y < ty || (y === ty && m <= tm)) {
+    out.push(`${y}-${String(m).padStart(2, '0')}`);
+    m += 1; if (m > 12) { m = 1; y += 1; }
+    if (out.length > 1200) break;
+  }
+  return out;
+}
+/** The months the company's batches already cover (rejected batches do not count). */
+export const loadedMonths = (batches) => new Set((batches || []).filter((b) => b.status !== 'rejected')
+  .flatMap((b) => monthsBetween(b.period_from, b.period_to)));
+/** Split lines into months not loaded yet (`fresh`) and months already loaded (`skipped`). */
+export function newMonthsOnly(lines, loaded) {
+  const fresh = []; const skipped = [];
+  for (const l of lines || []) (loaded && loaded.has(l.invoice_date.slice(0, 7)) ? skipped : fresh).push(l);
+  return { fresh, skipped };
 }
 
 /** Totals the screen shows before importing. */
