@@ -90,7 +90,8 @@ export async function boardPdf(node, base) {
   const J = mod.jsPDF || mod.default;
   const PDF = typeof J === "function" ? J : J.jsPDF;
   const capture = h2c.default || h2c;
-  const canvas = await capture(node, { scale: 2, backgroundColor: "#ffffff", logging: false, useCORS: true });
+  // JPEG at 1.6x keeps the page sharp enough to print and well under 1 MB (PNG at 2x was ~10 MB).
+  const canvas = await capture(node, { scale: 1.6, backgroundColor: "#ffffff", logging: false, useCORS: true });
   const pdf = new PDF("l", "mm", "a4");
   const W = pdf.internal.pageSize.getWidth();
   const H = pdf.internal.pageSize.getHeight();
@@ -98,6 +99,6 @@ export async function boardPdf(node, base) {
   const k = Math.min((W - 2 * m) / canvas.width, (H - 2 * m) / canvas.height);
   const w = canvas.width * k;
   const h = canvas.height * k;
-  pdf.addImage(canvas.toDataURL("image/png"), "PNG", (W - w) / 2, m, w, h);
+  pdf.addImage(canvas.toDataURL("image/jpeg", 0.85), "JPEG", (W - w) / 2, m, w, h);
   pdf.save(`Forecast_board_${fileSafe(base)}.pdf`);
 }
