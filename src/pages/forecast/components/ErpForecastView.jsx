@@ -94,7 +94,7 @@ export default function ErpForecastView({ companyId, companyName, canRun }) {
   const divName = (id) => (id ? (state.divisions?.[id] || L("Division", "قسم")) : L("Unassigned", "غير مُسنَد"));
   const ownerName = (id) => (id ? (state.users?.[id] || L("Salesman", "مندوب")) : L("Unassigned", "غير مُسنَد"));
   const statusText = (s) => (language === "ar" ? STATUS_AR[s] : STATUS[s]?.label) || "—";
-  const viewName = view.level === "company" ? (companyName || L("Company", "الشركة"))
+  const viewName = view.level === "company" ? L("Whole company", "الشركة كاملة")
     : view.level === "division" ? `${L("Division", "القسم")}: ${divName(view.id)}` : `${L("Salesman", "المندوب")}: ${ownerName(view.id)}`;
 
   // Every division and salesman in the run, for the selector (largest first).
@@ -475,7 +475,7 @@ export default function ErpForecastView({ companyId, companyName, canRun }) {
               </div>
               <div className="text-xs text-gray-600 text-end">
                 {L("ERP data through", "بيانات ERP حتى")} {monthLabel(run.data_through)} · {run.status === "locked" ? `${L("Locked", "مقفل")} ${dayLabel(run.locked_at)}` : L("Preview — not locked yet", "معاينة — غير مقفل بعد")}
-                <br />{L("Printed", "طُبع")} {new Date().toISOString().slice(0, 10)}
+                <br />{L("Printed", "طُبع")} {new Date().toLocaleDateString("en-CA")}
               </div>
             </div>
             <div className="grid grid-cols-5 gap-3">
