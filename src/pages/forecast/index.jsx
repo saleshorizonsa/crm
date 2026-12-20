@@ -22,6 +22,9 @@ import ProjectionChart    from "../company-dashboard/components/forecast/Project
 import ForecastAISummary  from "../company-dashboard/components/forecast/ForecastAISummary";
 import { useCurrency }    from "../../contexts/CurrencyContext";
 import { useLanguage }   from "../../i18n";
+import ErpForecastView from "./components/ErpForecastView";
+import { canUseErp, useErpEnabled } from "../../services/erpService";
+import { canRunForecast, useForecastEnabled } from "../../services/forecastSimpleService";
 
 // ── Period presets ──────────────────────────────────────────────────────────
 
@@ -82,7 +85,7 @@ const PageSkeleton = () => (
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 const ForecastPage = () => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user, userProfile, company } = useAuth();
   const { preferredCurrency } = useCurrency();
 
@@ -103,6 +106,17 @@ const ForecastPage = () => {
 
   const role = userProfile?.role;
   const canFilterSalesman = MULTI_REP_ROLES.includes(role);
+
+  // The official forecast is the ERP forecast run (Settings → ERP data → Forecast),
+  // ERP sales only (20 Dec 2026). It is the first tab for the roles that can read
+  // ERP data; everyone else, and every company without an ERP forecast set up,
+  // sees the CRM pipeline view exactly as before.
+  const erpRole = canUseErp(role);
+  const erpOn = useErpEnabled(erpRole);
+  const erpForecastOn = useForecastEnabled(erpRole && erpOn);
+  const showErp = erpRole && erpOn && erpForecastOn;
+  const [view, setView] = useState("erp");
+  const activeView = showErp ? view : "crm";
 
   // Salesman filter (only meaningful for multi-rep roles)
   const [selectedSalesman, setSelectedSalesman] = useState("all");
@@ -341,6 +355,26 @@ const ForecastPage = () => {
           </div>
         </div>
 
+        {showErp && (
+          <div className="flex flex-wrap gap-1 border-b border-border" role="tablist" data-testid="forecast-views">
+            {[
+              ["erp", language === "ar" ? "توقع ERP (الرسمي)" : "ERP forecast (official)"],
+              ["crm", language === "ar" ? "خط الصفقات في النظام" : "CRM pipeline"],
+            ].map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={activeView === id} data-testid={`forecast-view-${id}`}
+                onClick={() => setView(id)}
+                className={`px-3 py-2 text-sm -mb-px border-b-2 ${activeView === id ? "border-primary text-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {activeView === "erp" && company?.id && (
+          <ErpForecastView companyId={company.id} canRun={canRunForecast(role)} />
+        )}
+
+        {activeView === "crm" && (<>
         {/* Filters: period presets + salesman drill-down */}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-medium text-muted-foreground">Period:</span>
@@ -475,6 +509,7 @@ const ForecastPage = () => {
             <ForecastDealTable deals={rawData.deals} />
           </div>
         )}
+        </>)}
       </main>
     </div>
   );
