@@ -145,6 +145,29 @@ export async function runDetail(runId) {
 }
 
 /**
+ * What the Forecast page's ERP view needs of a run (read only): the lines with
+ * only the columns it shows, and the value back-test. Pages of lines are read
+ * in parallel once the first page gives the count.
+ */
+const PAGE_LINE_COLS = 'customer_key, customer_name, product_group, target_month, qty, value, status, division_id, owner_id, match_status';
+export async function runForPage(runId) {
+  const page = (from) => supabase.from('forecast_lines').select(PAGE_LINE_COLS, from === 0 ? { count: 'exact' } : undefined)
+    .eq('run_id', runId).order('id').range(from, from + PAGE - 1);
+  const [first, bt] = await Promise.all([
+    page(0),
+    supabase.from('forecast_backtest').select('level, level_id, level_name, measure, model_wape, p80_abs_error').eq('run_id', runId).eq('measure', 'value'),
+  ]);
+  if (first.error) fail(first.error);
+  if (bt.error) fail(bt.error);
+  const total = first.count ?? (first.data || []).length;
+  const rest = [];
+  for (let from = PAGE; from < total; from += PAGE) rest.push(page(from));
+  const more = await Promise.all(rest);
+  more.forEach((r) => { if (r.error) fail(r.error); });
+  return { lines: [...(first.data || []), ...more.flatMap((r) => r.data || [])], backtest: bt.data || [] };
+}
+
+/**
  * Save a computed run as a PREVIEW, then remove the company's older PREVIEW
  * runs of the same run month AND the same model revision (a re-run replaces
  * them; locked runs stay; a preview made before a revision — e.g. before the

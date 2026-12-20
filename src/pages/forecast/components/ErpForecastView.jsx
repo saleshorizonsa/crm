@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../../../i18n";
 import { STATUS, levelTotals } from "../../../utils/forecastSimple";
-import { listRuns, runDetail, divisionNames } from "../../../services/forecastSimpleService";
+import { listRuns, runForPage, divisionNames } from "../../../services/forecastSimpleService";
 import { listBatches, batchMonths, companyUsers } from "../../../services/erpService";
 import {
   pickRun, actualByMonth, actualWindow, monthRows, soFar, customerRows, companyError,
@@ -32,14 +32,14 @@ export default function ErpForecastView({ companyId, canRun }) {
     setState({ loading: true });
     (async () => {
       try {
+        // Everything in parallel: the run, names and the monthly actuals do not wait for each other.
+        const monthsP = listBatches(companyId)
+          .then((batches) => Promise.all(batches.filter((b) => b.status !== "rejected").map((b) => batchMonths(b.id))));
+        const namesP = Promise.all([divisionNames(companyId), companyUsers(companyId).catch(() => [])]);
         const runs = await listRuns(companyId);
         const { run, newerPreview } = pickRun(runs);
         if (!run) { if (alive) setState({ loading: false, run: null }); return; }
-        const [detail, divisions, users, batches] = await Promise.all([
-          runDetail(run.id), divisionNames(companyId),
-          companyUsers(companyId).catch(() => []), listBatches(companyId),
-        ]);
-        const months = await Promise.all(batches.filter((b) => b.status !== "rejected").map((b) => batchMonths(b.id)));
+        const [detail, [divisions, users], months] = await Promise.all([runForPage(run.id), namesP, monthsP]);
         if (!alive) return;
         setState({
           loading: false, run, newerPreview, detail, divisions,
