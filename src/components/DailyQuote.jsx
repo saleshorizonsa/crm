@@ -44,22 +44,17 @@ export default function DailyQuote() {
   const dayOfYear = Math.floor((now - start) / 86400000);
   const quote     = QUOTES[dayOfYear % QUOTES.length];
   const dayLabel  = DAY_LABELS[now.getDay()];
-  const dateLabel = now.toLocaleDateString("en-GB", {
-    day: "numeric", month: "long", year: "numeric",
-  });
 
+  // Navy-and-gold card for the login page's brand panel (its only user).
   return (
-    <div className="bg-white/8 rounded-xl p-4 border border-white/10">
-      <div className="flex items-center gap-2 mb-3">
-        <span className="text-xs font-medium text-blue-200 bg-white/10 px-2 py-0.5 rounded-full">
-          {dayLabel}
-        </span>
-        <span className="text-xs text-blue-300/60">{dateLabel}</span>
-      </div>
-      <p className="text-sm text-white/90 leading-relaxed italic mb-2">
-        "{quote.text}"
-      </p>
-      <p className="text-xs text-blue-200/70">— {quote.author}</p>
-    </div>
+    <figure className="relative max-w-md ps-5 border-s-2 border-[#C9A84C]/70" lang="en" dir="ltr">
+      <figcaption className="flex items-center gap-2 mb-2 text-[11px] uppercase tracking-[0.18em] text-[#C9A84C]">
+        <span>{dayLabel}</span>
+      </figcaption>
+      <blockquote className="text-[15px] text-white/85 leading-relaxed font-light">
+        “{quote.text}”
+      </blockquote>
+      <p className="mt-2 text-xs text-white/45">— {quote.author}</p>
+    </figure>
   );
 }
