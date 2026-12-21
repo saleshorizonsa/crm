@@ -1,4 +1,4 @@
--- drop_deals_invoice_update.sql — NOT APPLIED
+-- drop_deals_invoice_update.sql — APPLIED to production 21 Dec 2026 (user approved; checked live after)
 --
 -- deals had a second UPDATE policy, deals_invoice_update, created by hand
 -- (it is in no migration file and not in the migration history):
