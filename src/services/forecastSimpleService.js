@@ -3,6 +3,8 @@ import { supabase } from 'lib/supabase';
 import { chunk } from 'utils/erpImport';
 import { listSupplyFlags } from 'services/erpService';
 import { MODEL, MODEL_REV, runRows } from 'utils/forecastSimple';
+import { pickRun } from 'utils/erpForecastView';
+import { applyAdjustments } from 'utils/forecastAdjust';
 
 /**
  * BLIND FORECAST, PHASE 1 — the database side (session 51). Every read and
@@ -355,4 +357,50 @@ export async function lockedAdjustments(companyId) {
   const m = new Map();
   rows.forEach((a) => { if (!m.has(a.locked_run_id)) m.set(a.locked_run_id, []); m.get(a.locked_run_id).push(a); });
   return m;
+}
+
+/**
+ * Planning → Customer Master (21 Dec 2026): the official forecast per CRM customer,
+ * beside the plan. The official run (latest locked, else latest preview) with its
+ * month's approved adjustments; lines the caller may read only (Phase B rules), so a
+ * salesman gets his own customers. Map contact_id → { months: Map "yyyy-MM" → { value, qty },
+ * total, qty, locked, runMonth, dataThrough }. null when Phase B is not on or there is no run.
+ */
+export async function customerForecast(companyId) {
+  const { run } = pickRun(await runsForMe(companyId));
+  if (!run) return null;
+  const [lines, adj] = await Promise.all([
+    all(() => supabase.from('forecast_lines').select('customer_key, contact_id, product_group, target_month, qty, value, status, owner_id, division_id, match_status')
+      .eq('run_id', run.id).not('contact_id', 'is', null).order('id')),
+    listAdjustments(companyId, String(run.run_month).slice(0, 10)).catch(() => []),
+  ]);
+  const out = new Map();
+  applyAdjustments(lines, adj).forEach((l) => {
+    if (!l.contact_id) return;
+    let e = out.get(l.contact_id);
+    if (!e) { e = { months: new Map(), total: 0, qty: 0 }; out.set(l.contact_id, e); }
+    const m = String(l.target_month).slice(0, 7);
+    const cur = e.months.get(m) || { value: 0, qty: 0 };
+    cur.value += Number(l.value) || 0; cur.qty += Number(l.qty) || 0;
+    e.months.set(m, cur);
+    e.total += Number(l.value) || 0; e.qty += Number(l.qty) || 0;
+  });
+  return { byContact: out, locked: run.status === 'locked', runMonth: String(run.run_month).slice(0, 7), dataThrough: String(run.data_through).slice(0, 7) };
+}
+
+/** Hook: customerForecast once Phase B is on; { loading, data } (data null = none). */
+export function useCustomerForecast(companyId) {
+  const enabled = usePhaseBEnabled(!!companyId);
+  const [state, setState] = useState({ loading: true, data: null });
+  useEffect(() => {
+    if (!companyId || enabled === false) { setState({ loading: false, data: null }); return undefined; }
+    if (enabled === null) return undefined;
+    let alive = true;
+    setState({ loading: true, data: null });
+    customerForecast(companyId)
+      .then((data) => { if (alive) setState({ loading: false, data }); })
+      .catch(() => { if (alive) setState({ loading: false, data: null }); });
+    return () => { alive = false; };
+  }, [companyId, enabled]);
+  return state;
 }
