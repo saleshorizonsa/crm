@@ -4,6 +4,7 @@ import { isImportedDeal } from 'utils/importedDeals';
 // The one supervisor_id walk. It skips inactive users, which is exactly the
 // scope rule computeAnnualAllocation needs — see its doc comment.
 import { subtreeIdsOf } from 'utils/teamHierarchy';
+import { markReturnsFailed, noteReturnsReadFailed } from 'utils/returnsReadStatus';
 // IMPORTED as well as re-exported below, because `export { x } from '...'` does
 // NOT bind x in this module's own scope — computeWinRate calls fetchAchieverIds,
 // and the re-export alone left it undefined at runtime.
@@ -798,9 +799,12 @@ export async function fetchReturns({ companyId, ownerIds = null, start = null, e
   if (error) {
     // A reporting screen must not go blank because returns could not be read;
     // it degrades to gross Achieved, which is what it showed before returns
-    // existed. Logged so the degradation is visible rather than silent.
+    // existed. But never silently any more: the empty list is MARKED
+    // (returnsReadFailed) so a caller that stores or acts on the figure can
+    // stop, and the page shows ReturnsReadNotice saying Achieved is gross.
     console.error('fetchReturns:', error);
-    return [];
+    noteReturnsReadFailed(error);
+    return markReturnsFailed([], error);
   }
   return (data || []).map((r) => ({
     id: r.id,

@@ -1,5 +1,6 @@
 import React from "react";
 import NextStepPanel from "./components/NextStepPanel";
+import ReturnsReadNotice from "./components/ReturnsReadNotice";
 import {
   BrowserRouter,
   Routes as RouterRoutes,
@@ -322,6 +323,11 @@ const Routes = () => {
               {/* Session 40: the next step after a save, for every page. */}
               <ErrorBoundary variant="silent" name="NextStepPanel">
                 <NextStepPanel />
+              </ErrorBoundary>
+              {/* Says so when a sales-returns read failed on this page, so a
+                  gross Achieved never passes for a net one. */}
+              <ErrorBoundary variant="silent" name="ReturnsReadNotice">
+                <ReturnsReadNotice />
               </ErrorBoundary>
               </DateRangeProvider>
             </CurrencyProvider>
