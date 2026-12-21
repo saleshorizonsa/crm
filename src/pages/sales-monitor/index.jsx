@@ -17,11 +17,9 @@ import {
   outcomeLabelsFor,
   DEPARTED_ID,
   visitRange,
-  visitRangeSheets,
 } from "utils/salesMonitor";
 import { THRESHOLDS } from "utils/salesMonitorThresholds";
-import { purposeSplitText, PURPOSE_LABEL } from "utils/visitPurpose";
-import { exportToExcel } from "utils/exportUtils";
+import { purposeSplitText } from "utils/visitPurpose";
 import { CARD_LINK, stageHref } from "utils/stagePages";
 import { exceptionAction, actionTarget } from "utils/exceptionActions";
 import {
@@ -316,13 +314,6 @@ export default function SalesMonitor() {
     setVisitTo(d);
     setVisitDay(d >= model.monthStart && d <= model.monthEnd ? d : null);
     if ((visitFrom || model.day) > d) setVisitFrom(d);
-  };
-  const exportVisits = () => {
-    const sheets = visitRangeSheets(range, {
-      purposeColumns: !!model.purposeColumns, purposeLabel: PURPOSE_LABEL, monthLabelText: period,
-    });
-    const scope = model.division ? ` ${model.division.name}` : "";
-    exportToExcel(sheets, `Visits${scope} ${range.from} to ${range.to}`);
   };
 
   return (
@@ -631,16 +622,6 @@ export default function SalesMonitor() {
                   className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white"
                 />
               </label>
-              <button
-                type="button"
-                data-testid="monitor-visits-export"
-                onClick={exportVisits}
-                disabled={!range.rows.length && !range.noContact.length}
-                title="Download these dates as an Excel spreadsheet"
-                className="text-sm px-3 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Export to Excel
-              </button>
             </div>
           </div>
           <div className="p-4 space-y-4">
