@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { activeSupervisorOf } from './alertRecipient';
 // A deal's plan item must never be orphaned by a delete — the same rule the
 // manual delete paths use, not a second copy of it.
 import { releasePlanItemsForDeal, restorePlanItems, RELEASE_STATUS } from './planItemRelease';
@@ -177,8 +178,10 @@ async function checkSecondBounce(companyId, ownerId, opportunityId, now) {
     .eq('id', ownerId)
     .single();
 
+  // Never a deactivated supervisor: see utils/alertRecipient.js.
+  const escalateTo = await activeSupervisorOf(salesman?.supervisor_id, { companyId, aboutId: ownerId });
   await notify({
-    userId: salesman?.supervisor_id,
+    userId: escalateTo,
     companyId,
     type: 'bounce_back_escalation',
     title: '🚨 Escalation: 2nd Bounce-Back',
