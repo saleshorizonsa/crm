@@ -7,6 +7,7 @@ import { exportToExcel } from "../../../../utils/exportUtils";
 import { companyUsers } from "../../../../services/erpService";
 import {
   loadForecastInputs, listRuns, runDetail, saveRun, lockRun, deleteRun, divisionNames,
+  usePhaseBEnabled, listAdjustments,
 } from "../../../../services/forecastSimpleService";
 import { Btn, Note, Section, Table, Td, SAR, pctText, monthLabel, dayLabel } from "./ui";
 import { lostMapForCompany } from "../../../../services/forecastLostService";
@@ -45,7 +46,7 @@ export const biasText = (x, language) => {
   return v > 0 ? `Forecast too low by ${p}` : `Forecast too high by ${p}`;
 };
 
-export default function ErpForecast({ companyId, companyName, canRun }) {
+export default function ErpForecast({ companyId, companyName, canRun, canLock = canRun }) {
   const { language } = useLanguage();
   const L = (en, ar) => (language === "ar" ? ar : en);
   const [runs, setRuns] = useState(null);
@@ -89,6 +90,18 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
   const run = runs?.find((r) => r.id === selected) || null;
   const S = run?.summary || {};
   const notReconciled = (S.batches || []).some((b) => b.status !== "reconciled");
+  // Forecast Phase B: only a director (or admin) locks, and not while adjustments of the month wait.
+  const phaseB = usePhaseBEnabled(true);
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    setWaiting(0);
+    if (!phaseB || !run || run.status !== "preview") return undefined;
+    let alive = true;
+    listAdjustments(companyId, String(run.run_month).slice(0, 10))
+      .then((rows) => { if (alive) setWaiting(rows.filter((a) => a.status === "pending").length); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [phaseB, run, companyId]);
 
   const doRun = async () => {
     setBusy(L("Reading ERP lines…", "قراءة بنود ERP…")); setError("");
@@ -240,11 +253,20 @@ export default function ErpForecast({ companyId, companyName, canRun }) {
               {L("This run uses ERP batches that are still Pending. Reconcile each batch on the Batches tab, then run the forecast again; a run can be locked only when every batch it used is reconciled.",
                 "يستخدم هذا التشغيل دفعات ERP ما زالت معلّقة. سوِّ كل دفعة من تبويب الدفعات ثم شغّل التوقع من جديد؛ لا يُقفل التشغيل إلا عندما تكون كل دفعاته مسوّاة.")}</Note>
           )}
+          {phaseB && run.status === "preview" && waiting > 0 && (
+            <Note tone="warn" data-testid="fc-waiting">
+              {L(`${waiting} forecast adjustment(s) of this month wait for approval. Approve or reject them on the Forecast page before locking.`,
+                `${waiting} تعديل(ات) على توقع هذا الشهر بانتظار الموافقة. اعتمدها أو ارفضها في صفحة التوقع قبل القفل.`)}
+            </Note>
+          )}
+          {run.status === "preview" && canRun && !canLock && (
+            <p className="text-xs text-gray-500" data-testid="fc-lock-director">{L("Only a director locks the forecast.", "المدير فقط يُقفل التوقع.")}</p>
+          )}
           {run.status === "locked" && <Note tone="ok" data-testid="fc-locked">{L("Locked: this run can never be changed or deleted.", "مقفل: لا يمكن تعديل هذا التشغيل أو حذفه أبداً.")}</Note>}
           <div className="flex flex-wrap gap-2">
-            {canRun && run.status === "preview" && (
-              <Btn onClick={doLock} disabled={!!busy || notReconciled} data-testid="fc-lock"
-                title={notReconciled ? L("Every batch must be reconciled first", "يجب تسوية جميع الدفعات أولاً") : ""}>{L("Lock this run", "قفل هذا التشغيل")}</Btn>
+            {canLock && run.status === "preview" && (
+              <Btn onClick={doLock} disabled={!!busy || notReconciled || waiting > 0} data-testid="fc-lock"
+                title={notReconciled ? L("Every batch must be reconciled first", "يجب تسوية جميع الدفعات أولاً") : waiting > 0 ? L("Adjustments wait for approval", "تعديلات بانتظار الموافقة") : ""}>{L("Lock this run", "قفل هذا التشغيل")}</Btn>
             )}
             <Btn kind="secondary" onClick={exportRun} disabled={!detail} data-testid="fc-export">{L("Export to Excel", "تصدير إلى Excel")}</Btn>
           </div>
