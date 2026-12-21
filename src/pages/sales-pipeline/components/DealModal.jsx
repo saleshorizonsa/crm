@@ -16,6 +16,7 @@ import ActivityTimeline from "../../../components/ActivityTimeline";
 import { useCurrency } from "../../../contexts/CurrencyContext";
 import { useAuth } from "../../../contexts/AuthContext";
 import { supabase } from "../../../lib/supabase";
+import { activeSupervisorOf } from "../../../utils/alertRecipient";
 import { fetchAdditionalDivisions } from "utils/divisionMembership";
 import { useCustomerDivisionLock } from "utils/customerDivision";
 import { useCustomerStrategy } from "utils/customerStrategy";
@@ -1335,13 +1336,16 @@ const DealModal = ({
         .eq('id', dealObj.owner_id)
         .single();
       if (!owner?.supervisor_id) return;
+      // Never a deactivated supervisor: see utils/alertRecipient.js.
+      const alertTo = await activeSupervisorOf(owner.supervisor_id, { companyId: company?.id, aboutId: owner.id });
+      if (!alertTo) return;
       const diff = newAmount - oldAmount;
       const sign = diff > 0 ? '+' : '';
       const desc = `Amount: ${formatCurrency(oldAmount, preferredCurrency)} → ${formatCurrency(
         newAmount, preferredCurrency,
       )} (${sign}${formatCurrency(diff, preferredCurrency)})`;
       await supabase.from('notifications').insert({
-        user_id:    owner.supervisor_id,
+        user_id:    alertTo,
         company_id: company?.id,
         type:       'deal_changed',
         title:      '✏️ Deal Modified',

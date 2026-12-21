@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { makeSupervisorResolver } from './alertRecipient';
 import {
   probePlanDivisionColumn, fetchPlanDivisions, planUnitsFor, fetchDivisionNames, upsertPlanSubmission,
 } from './planDivisions';
@@ -51,6 +52,8 @@ export async function checkPlanDeadlines(companyId, _actorId, _role) {
       ? await fetchPlanDivisions({ companyId, users: contributors })
       : { byUser: {} };
     const divName = hasDivision ? await fetchDivisionNames(Object.values(planDivs).flat()) : {};
+    // Never a deactivated supervisor: see utils/alertRecipient.js.
+    const alertTo = makeSupervisorResolver({ companyId });
 
     for (const person of contributors) {
      for (const unit of planUnitsFor(planDivs[person.id] || null, subsOf[person.id])) {
@@ -77,9 +80,10 @@ export async function checkPlanDeadlines(companyId, _actorId, _role) {
 
       // Notify the direct manager (if any) and the salesman. Best-effort.
       const notes = [];
-      if (person.supervisor_id) {
+      const managerId = await alertTo(person.supervisor_id, person.id);
+      if (managerId) {
         notes.push({
-          user_id: person.supervisor_id,
+          user_id: managerId,
           company_id: companyId,
           type: 'plan_deadline_missed',
           title: '🚩 Plan Not Submitted',
