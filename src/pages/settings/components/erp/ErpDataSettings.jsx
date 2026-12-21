@@ -46,7 +46,7 @@ export default function ErpDataSettings() {
         <h2 className="text-lg font-semibold text-gray-900">ERP data</h2>
         <p className="text-sm text-gray-600 mt-0.5">
           Invoice lines from the ERP for <span className="font-medium" data-testid="erp-company">{company?.name || "—"}</span>.
-          A batch feeds the forecast only after Finance reconciles it with the trial balance.
+          A batch feeds the forecast only after it is checked against its report's monthly totals and marked Reconciled.
         </p>
       </div>
       <div className="flex flex-wrap gap-1 border-b border-gray-200" role="tablist">

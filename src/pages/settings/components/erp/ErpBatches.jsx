@@ -5,7 +5,7 @@ import { Btn, Note, Section, Table, Td, SAR, monthLabel, dayLabel } from "./ui";
 /** The reconciliation rule, shown live; the database applies the same rule and decides. */
 export const TOLERANCE_PCT = 0.5;
 export function monthVerdict(exportNet, tb, note) {
-  if (tb === "" || tb == null || Number.isNaN(Number(tb))) return { ok: false, diff: null, pct: null, why: "enter the trial balance" };
+  if (tb === "" || tb == null || Number.isNaN(Number(tb))) return { ok: false, diff: null, pct: null, why: "enter the month's total" };
   const t = Number(tb);
   const diff = exportNet - t;
   const pct = t === 0 ? (exportNet === 0 ? 0 : null) : (Math.abs(diff) / Math.abs(t)) * 100;
@@ -58,10 +58,11 @@ function ReconcileForm({ batch, onDone, onCancel }) {
   return (
     <div className="border border-blue-200 rounded-md p-4 space-y-3 bg-blue-50/30" data-testid="erp-reconcile">
       <p className="text-sm text-gray-700">
-        <b>{batch.file_name}</b> — Finance enters the trial-balance revenue for each month. A month passes when the export is
-        within {TOLERANCE_PCT}% of the trial balance, or a note explains the difference. The batch is Reconciled only when every month passes.
+        <b>{batch.file_name}</b> — enter each month's sales total from the report the file came from (net, internal sales excluded).
+        A month passes when the uploaded lines are within {TOLERANCE_PCT}% of that total, or a note explains the difference. The batch is
+        Reconciled only when every month passes; only then does it feed the forecast.
       </p>
-      <Table head={["Month", { label: "Export, internal excluded (SAR)", right: true }, { label: "Trial balance (SAR)", right: true }, { label: "Difference", right: true }, { label: "%", right: true }, "Note", "Check"]}>
+      <Table head={["Month", { label: "Export, internal excluded (SAR)", right: true }, { label: "Report total (SAR)", right: true }, { label: "Difference", right: true }, { label: "%", right: true }, "Note", "Check"]}>
         {months.map((m, i) => {
           const v = verdicts[i];
           return (
@@ -87,7 +88,7 @@ function ReconcileForm({ batch, onDone, onCancel }) {
       </Table>
       <div className="flex flex-wrap gap-3 items-end">
         <label className="text-sm">
-          <span className="block text-gray-600 text-xs mb-0.5">Signed off by (Finance)</span>
+          <span className="block text-gray-600 text-xs mb-0.5">Checked by</span>
           <input type="text" value={signer} onChange={(e) => setSigner(e.target.value)} data-testid="erp-signer"
             className="w-64 px-2 py-1 border border-gray-300 rounded-md" />
         </label>
@@ -102,7 +103,7 @@ function ReconcileForm({ batch, onDone, onCancel }) {
       {error && <Note tone="error">{error}</Note>}
       {answer && !answer.reconciled && (
         <Note tone="error" data-testid="erp-reconcile-refused">
-          Not reconciled: {answer.reason === "signer" ? "the signer's name is missing" : answer.reason === "missing_months" ? "a month has no trial balance" : "a month is over 0.5% without a note"}.
+          Not reconciled: {answer.reason === "signer" ? "the signer's name is missing" : answer.reason === "missing_months" ? "a month has no total" : "a month is over 0.5% without a note"}.
         </Note>
       )}
     </div>
