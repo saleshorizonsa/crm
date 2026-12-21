@@ -190,17 +190,19 @@ export function historyRows(rows, attribute) {
     const id = `${month}\u0001${key}\u0001${group}`;
     let e = out.get(id);
     if (!e) {
-      e = { month, customer_key: key, product_group: group, qty: 0, net: 0, contact_id: null };
+      e = { month, customer_key: key, product_group: group, qty: 0, net: 0, contact_id: null, owner_hint: null };
       out.set(id, e);
     }
     e.qty += num(r.quantity); e.net += num(r.net_amount);
     if (r.contact_id && !r.ignored) e.contact_id = r.contact_id;
+    if (r.owner_id && !e.owner_hint) e.owner_hint = r.owner_id; // forecast_history_for_me (Phase B) gives the owner
     const n = nameNet.get(key) || { name: null, net: -Infinity };
     if (r.customer_name && num(r.net_amount) > n.net) nameNet.set(key, { name: r.customer_name, net: num(r.net_amount) });
   });
   return [...out.values()].map((e) => {
-    const a = attribute ? attribute(e.customer_key, e.product_group, e.contact_id) : {};
-    return { ...e, customer_name: nameNet.get(e.customer_key)?.name || e.customer_key, division_id: a.division_id || null, owner_id: a.owner_id || null };
+    const { owner_hint: hint, ...rest } = e;
+    const a = attribute ? attribute(e.customer_key, e.product_group, e.contact_id, hint) : {};
+    return { ...rest, customer_name: nameNet.get(e.customer_key)?.name || e.customer_key, division_id: a.division_id || null, owner_id: a.owner_id || null };
   });
 }
 

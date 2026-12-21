@@ -263,3 +263,96 @@ export async function divisionNames(companyId) {
   if (error) return {};
   return Object.fromEntries((data || []).map((d) => [d.id, d.name]));
 }
+
+// ── Phase B (21 Dec 2026, migrations/forecast_phase_b.sql) ────────────────────
+// Who sees what, adjustments, director-only lock. Nothing here is requested until
+// forecast_phase_b_enabled() exists; before that the page reads exactly as in Phase A.
+export const FORECAST_LOCK_ROLES = ['admin', 'director'];
+export const canLockForecast = (role) => FORECAST_LOCK_ROLES.includes(role);
+/** Roles that see only their own and their team's customers once Phase B is on. */
+export const FORECAST_SCOPED_ROLES = ['manager', 'supervisor', 'salesman'];
+
+let probeB = null;
+export function probePhaseB() {
+  if (!probeB) {
+    probeB = Promise.resolve(supabase.rpc('forecast_phase_b_enabled'))
+      .then(({ data, error }) => {
+        if (!error) return data === true;
+        if (!(error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message || ''))) probeB = null;
+        return false;
+      })
+      .catch(() => { probeB = null; return false; });
+  }
+  return probeB;
+}
+/** Is Phase B on? `null` while the probe runs, then true / false; never probes when `active` is false. */
+export function usePhaseBEnabled(active = true) {
+  const [on, setOn] = useState(active ? null : false);
+  useEffect(() => {
+    if (!active) { setOn(false); return undefined; }
+    let alive = true;
+    setOn(null);
+    probePhaseB().then((v) => { if (alive) setOn(v); });
+    return () => { alive = false; };
+  }, [active]);
+  return on;
+}
+
+/** The company's runs the caller may read (no company totals for scoped users). */
+export async function runsForMe(companyId) {
+  const { data, error } = await supabase.rpc('forecast_runs_for_me', { p_company: companyId });
+  if (error) fail(error);
+  return data || [];
+}
+
+/** ERP history of the caller's customers (all for admin / director / head), like historyForPage, with owner_id. */
+export async function historyForMe(companyId, fromMonth) {
+  const call = (from, count) => supabase.rpc('forecast_history_for_me', { p_company: companyId, p_from: fromMonth }, count ? { count: 'exact' } : undefined)
+    .order('month').order('customer_code').order('product_group').order('material_code').order('unit')
+    .range(from, from + PAGE - 1);
+  const first = await call(0, true);
+  if (first.error) fail(first.error);
+  const total = first.count ?? (first.data || []).length;
+  const rest = [];
+  for (let from = PAGE; from < total; from += PAGE) rest.push(call(from, false));
+  const more = await Promise.all(rest);
+  more.forEach((r) => { if (r.error) fail(r.error); });
+  return [...(first.data || []), ...more.flatMap((r) => r.data || [])];
+}
+
+/** Everyone of the company with their supervisor (for "who may approve"); [] when not readable. */
+export async function orgUsers(companyId) {
+  const { data, error } = await supabase.from('users').select('id, full_name, email, role, supervisor_id, is_active').eq('company_id', companyId);
+  if (error) return [];
+  return data || [];
+}
+
+const ADJ_COLS = 'id, company_id, run_month, kind, customer_key, customer_name, contact_id, product_group, owner_id, division_id, model_qty, model_value, new_qty, new_value, months, reason, status, proposed_by, proposed_at, decided_by, decided_at, decision_note, locked_run_id';
+export const listAdjustments = (companyId, runMonth) => all(() => supabase.from('forecast_adjustments').select(ADJ_COLS)
+  .eq('company_id', companyId).eq('run_month', runMonth).order('proposed_at', { ascending: false }).order('id'));
+
+export async function proposeAdjustment(row) {
+  const { data, error } = await supabase.from('forecast_adjustments').insert(row).select(ADJ_COLS).single();
+  if (error) fail(error);
+  return data;
+}
+
+export async function withdrawAdjustment(id) {
+  const { error } = await supabase.from('forecast_adjustments').delete().eq('id', id);
+  if (error) fail(error);
+}
+
+export async function decideAdjustment(id, approve, note) {
+  const { data, error } = await supabase.rpc('forecast_decide_adjustment', { p_id: id, p_approve: approve, p_note: note || null });
+  if (error) fail(error);
+  return data;
+}
+
+/** Approved adjustments locked with a run (for "locked forecasts against actual"): Map run id → rows. */
+export async function lockedAdjustments(companyId) {
+  const rows = await all(() => supabase.from('forecast_adjustments').select(ADJ_COLS)
+    .eq('company_id', companyId).eq('status', 'approved').not('locked_run_id', 'is', null).order('id'));
+  const m = new Map();
+  rows.forEach((a) => { if (!m.has(a.locked_run_id)) m.set(a.locked_run_id, []); m.get(a.locked_run_id).push(a); });
+  return m;
+}

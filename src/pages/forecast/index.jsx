@@ -24,7 +24,9 @@ import { useCurrency }    from "../../contexts/CurrencyContext";
 import { useLanguage }   from "../../i18n";
 import ErpForecastView from "./components/ErpForecastView";
 import { canUseErp, useErpEnabled } from "../../services/erpService";
-import { canRunForecast, useForecastEnabled } from "../../services/forecastSimpleService";
+import {
+  canRunForecast, useForecastEnabled, usePhaseBEnabled, canLockForecast, FORECAST_SCOPED_ROLES,
+} from "../../services/forecastSimpleService";
 
 // ── Period presets ──────────────────────────────────────────────────────────
 
@@ -111,10 +113,17 @@ const ForecastPage = () => {
   // ERP sales only (20 Dec 2026). It is the first tab for the roles that can read
   // ERP data; everyone else, and every company without an ERP forecast set up,
   // sees the CRM pipeline view exactly as before.
+  //
+  // Forecast Phase B (migrations/forecast_phase_b.sql, once applied): a manager,
+  // supervisor or salesman sees the ERP tab too, with only his own and his team's
+  // customers ("scoped"). Before that file the tab is exactly as in Phase A.
   const erpRole = canUseErp(role);
+  const scopedRole = FORECAST_SCOPED_ROLES.includes(role);
   const erpOn = useErpEnabled(erpRole);
-  const erpForecastOn = useForecastEnabled(erpRole && erpOn);
-  const showErp = erpRole && erpOn && erpForecastOn;
+  const erpForecastOn = useForecastEnabled((erpRole && erpOn) || scopedRole);
+  const phaseB = usePhaseBEnabled(erpForecastOn);
+  const scoped = phaseB === true && scopedRole;
+  const showErp = erpForecastOn && phaseB !== null && (scoped || (erpRole && erpOn));
   const [view, setView] = useState("erp");
   const activeView = showErp ? view : "crm";
 
@@ -371,7 +380,8 @@ const ForecastPage = () => {
         )}
 
         {activeView === "erp" && company?.id && (
-          <ErpForecastView companyId={company.id} companyName={company.name} canRun={canRunForecast(role)} />
+          <ErpForecastView companyId={company.id} companyName={company.name} canRun={canRunForecast(role)}
+            scoped={scoped} phaseB={phaseB === true} me={{ id: user?.id, role }} canLock={canLockForecast(role)} />
         )}
 
         {activeView === "crm" && (<>

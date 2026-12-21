@@ -7,7 +7,7 @@ import ErpSupplyFlags from "./ErpSupplyFlags";
 import ErpCustomerActivity from "./ErpCustomerActivity";
 import ErpPriceList from "./ErpPriceList";
 import ErpForecast from "./ErpForecast";
-import { canRunForecast, useForecastEnabled } from "../../../../services/forecastSimpleService";
+import { canRunForecast, canLockForecast, useForecastEnabled } from "../../../../services/forecastSimpleService";
 import { Note } from "./ui";
 
 /**
@@ -68,7 +68,7 @@ export default function ErpDataSettings() {
           {view === "supply" && <ErpSupplyFlags companyId={company.id} />}
           {view === "activity" && <ErpCustomerActivity companyId={company.id} companyName={company.name} refresh={refresh} />}
           {view === "prices" && forecastOn && <ErpPriceList companyId={company.id} />}
-          {view === "forecast" && forecastOn && <ErpForecast companyId={company.id} companyName={company.name} canRun={forecastRole} />}
+          {view === "forecast" && forecastOn && <ErpForecast companyId={company.id} companyName={company.name} canRun={forecastRole} canLock={canLockForecast(userProfile?.role)} />}
         </div>
       )}
     </div>
