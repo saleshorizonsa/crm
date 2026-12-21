@@ -1,5 +1,6 @@
 -- ============================================================================
--- NOT APPLIED. Written 2026-12-21 (Forecast page, Phase B).
+-- APPLIED to production 2026-12-21 (by Claude, at the user's request), as migration
+-- forecast_phase_b. Written 2026-12-21 (Forecast page, Phase B).
 -- Needs migrations/forecast_phase1.sql and forecast_fast_reads.sql (both applied).
 --
 -- What it does (the user's decisions of 21 Dec 2026):
