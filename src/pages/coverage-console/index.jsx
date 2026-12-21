@@ -158,19 +158,7 @@ export default function CoverageConsole() {
       // month anyway (see isCurrentMonth).
       const nextMonth = nextMonthBounds(now);
 
-      const [
-        { data: deals },
-        { data: users },
-        { data: targets },
-        { data: deals3m },
-        { data: opps },
-        { data: futureOrders },
-        { data: flags },
-        { data: bounces },
-        { data: contactReports },
-        { data: escalations },
-        { data: returnRows },
-      ] = await Promise.all([
+      const results = await Promise.all([
         // All deals — not lost. Paged (G6): past the 1,000 rows one request returns.
         fetchAllRows(() => supabase
           .from("deals")
@@ -304,7 +292,45 @@ export default function CoverageConsole() {
           .lte("return_date", monthEnd),
       ]);
 
+      // A failed read used to be thrown away with its error, so it showed as
+      // "no rows": a failed targets read read as no target, a failed returns
+      // read as Achieved with nothing subtracted. Every figure on this screen
+      // comes from the first seven reads, so any of them failing stops the
+      // page with the error and Retry, never a wrong number. The four alert
+      // feeds change no figure: the page loads without them and says which
+      // ones are missing, rather than reporting "no exceptions".
+      const [
+        dealsRes, usersRes, targetsRes, deals3mRes, oppsRes, futureRes,
+        flagsRes, bouncesRes, reportsRes, escalationsRes, returnsRes,
+      ] = results;
+      const core = [
+        ["deals", dealsRes], ["users", usersRes], ["targets", targetsRes],
+        ["3-month deals", deals3mRes], ["plan items", oppsRes],
+        ["future orders", futureRes], ["sales returns", returnsRes],
+      ];
+      const failedCore = core.find(([, r]) => r.error);
+      if (failedCore) {
+        throw new Error(`Could not read ${failedCore[0]}: ${failedCore[1].error.message}`);
+      }
+      const missingAlerts = [
+        ["salesman flags", flagsRes], ["bounce-backs", bouncesRes],
+        ["contact reports", reportsRes], ["escalations", escalationsRes],
+      ].filter(([, r]) => r.error);
+      missingAlerts.forEach(([name, r]) => console.warn(`Coverage Console: ${name} not loaded:`, r.error.message));
+      const deals = dealsRes.data;
+      const users = usersRes.data;
+      const targets = targetsRes.data;
+      const deals3m = deals3mRes.data;
+      const opps = oppsRes.data;
+      const futureOrders = futureRes.data;
+      const flags = flagsRes.data;
+      const bounces = bouncesRes.data;
+      const contactReports = reportsRes.data;
+      const escalations = escalationsRes.data;
+      const returnRows = returnsRes.data;
+
       setRaw({
+        alertsMissing: missingAlerts.map(([name]) => name),
         deals: deals || [],
         users: users || [],
         targets: targets || [],
@@ -860,6 +886,14 @@ export default function CoverageConsole() {
       </div>
 
       <div className="max-w-7xl mx-auto px-6 py-6 space-y-5">
+        {raw.alertsMissing?.length > 0 && (
+          <div data-testid="cc-alerts-missing" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800 flex items-center justify-between gap-3">
+            <span>
+              Some alerts could not be loaded ({raw.alertsMissing.join(", ")}), so the exceptions below may be incomplete. The figures are not affected.
+            </span>
+            <button onClick={fetchAll} className="shrink-0 underline hover:no-underline">Retry</button>
+          </div>
+        )}
         {/* ── COVERAGE HERO ── */}
         {metrics && (
           <div className="bg-white rounded-2xl border border-gray-200 p-6">
