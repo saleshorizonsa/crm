@@ -64,16 +64,18 @@ export function monthRows(next12, actual, dataThrough) {
     const has = month > last && actual.has(month);
     const act = has ? actual.get(month) : null;
     const value = num(m.value);
+    // A view with no back-test has no range: keep it null ("—"), never 0 – 0.
+    const ranged = m.low != null && m.high != null;
     return {
       month,
       value,
-      low: Math.max(0, num(m.low)),
-      high: num(m.high),
+      low: ranged ? Math.max(0, num(m.low)) : null,
+      high: ranged ? num(m.high) : null,
       lastYear,
       actual: act,
       diff: act == null ? null : act - value,
       diffPct: act == null || !value ? null : (act - value) / value,
-      inRange: act == null ? null : act >= Math.max(0, num(m.low)) && act <= num(m.high),
+      inRange: act == null || !ranged ? null : act >= Math.max(0, num(m.low)) && act <= num(m.high),
     };
   });
 }
