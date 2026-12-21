@@ -22,6 +22,7 @@ import AccuracyPanel from "./erp/AccuracyPanel";
 import CustomerDetail from "./erp/CustomerDetail";
 import AdjustmentsPanel from "./erp/AdjustmentsPanel";
 import CyclePanel from "./erp/CyclePanel";
+import TargetDraftPanel from "./erp/TargetDraftPanel";
 
 /**
  * FORECAST PAGE → ERP FORECAST (20 Dec 2026; Phase A 21 Dec 2026). The company's
@@ -559,6 +560,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
             onChanged={loadAdj} view={view} inView={inView} />
           <CyclePanel prev={prevRun} changes={changes} loadingPrev={!!prevRun && !prevData} history={history}
             showHistory={view.level === "company" && !scoped} L={L} />
+          <TargetDraftPanel companyId={companyId} me={me} users={base.org} divName={divName} userName={ownerName} L={L} />
         </>
       )}
 
