@@ -17,6 +17,23 @@ import { monthKeyOf, monthBoundsOf } from 'utils/planMonths';
 import { fetchPlannedByOthers, isPlanBlocked } from 'utils/plannedMarker';
 import { useDuplicateGuard } from 'components/planDuplicates/DuplicateGuard';
 import { withDuplicateReason } from 'utils/planDuplicates';
+import { useCustomerForecast } from 'services/forecastSimpleService';
+
+// Forecast beside the plan (21 Dec 2026): this month's figure of the official ERP
+// forecast (latest locked run, else the latest preview, with its approved
+// adjustments) and its 12-month total. Shown once forecast Phase B is on; each
+// user sees the customers the forecast rules let him read.
+const sar0 = (x) => Math.round(Number(x) || 0).toLocaleString('en-US');
+function ForecastCell({ fc, month }) {
+  if (!fc) return <span className="text-xs text-muted-foreground">—</span>;
+  const m = fc.months.get(month);
+  return (
+    <div className="leading-tight" data-testid="plan-forecast">
+      <div className="text-sm tabular-nums font-medium">{m ? sar0(m.value) : '0'}</div>
+      <div className="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">12 m: {sar0(fc.total)}</div>
+    </div>
+  );
+}
 
 function StatusBadge({ type }) {
   const map = {
@@ -69,6 +86,9 @@ export default function CustomerMaster({
   const { user, userProfile } = useAuth();
   const role = userProfile?.role;
   const canAssign = ['manager', 'supervisor', 'admin', 'director'].includes(role);
+  const { data: forecast } = useCustomerForecast(adminCompany?.id);
+  const forecastMonth = monthKeyOf(new Date()).slice(0, 7);
+  const showForecast = !!forecast && forecast.byContact.size > 0;
   // Who may drill into another salesman's book. A plain salesman never sees the
   // selector (only their own data).
   const canDrillDown = ['director', 'admin', 'manager', 'supervisor', 'head'].includes(role);
@@ -892,6 +912,13 @@ export default function CustomerMaster({
                     )}
                     <th className="px-4 py-3 text-left font-medium text-muted-foreground">Assigned To</th>
                     <th className="px-4 py-3 text-left font-medium text-muted-foreground">Last Order</th>
+                    {showForecast && (
+                      <th className="px-4 py-3 text-right font-medium text-muted-foreground whitespace-nowrap"
+                        title={`ERP forecast for this month, SAR (${forecast.locked ? 'locked' : 'preview'} forecast of ${forecast.runMonth}, with approved adjustments). Below: the next 12 months.`}
+                        data-testid="plan-forecast-head">
+                        Forecast
+                      </th>
+                    )}
                     <th className="px-4 py-3 text-right font-medium text-muted-foreground">Plan</th>
                   </tr>
                 </thead>
@@ -899,7 +926,7 @@ export default function CustomerMaster({
                   {filtered.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={(canAssign ? 9 : 8) + (marketAvailable ? 1 : 0)}
+                        colSpan={(canAssign ? 9 : 8) + (marketAvailable ? 1 : 0) + (showForecast ? 1 : 0)}
                         className="px-4 py-16 text-center text-muted-foreground text-sm"
                       >
                         <div className="flex flex-col items-center gap-2">
@@ -978,6 +1005,12 @@ export default function CustomerMaster({
                             : '—'}
                         </td>
 
+                        {showForecast && (
+                          <td className="px-4 py-3 text-right">
+                            <ForecastCell fc={forecast.byContact.get(c.id)} month={forecastMonth} />
+                          </td>
+                        )}
+
                         {/* Plan → inline opportunity */}
                         <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                           {isRowActive ? (
@@ -997,7 +1030,9 @@ export default function CustomerMaster({
                                     if (e.key === 'Enter') handleInlineSave(c);
                                     if (e.key === 'Escape') { setActiveRow(null); setInlineAmount(''); }
                                   }}
-                                  placeholder="0"
+                                  placeholder={showForecast && forecast.byContact.get(c.id)?.months.get(forecastMonth)?.value > 0
+                                    ? sar0(forecast.byContact.get(c.id).months.get(forecastMonth).value).replace(/,/g, '')
+                                    : '0'}
                                   className="w-28 pl-10 pr-2 py-1.5 border-2 border-primary/50 rounded-xl text-sm tabular-nums text-right bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
                                 />
                               </div>
