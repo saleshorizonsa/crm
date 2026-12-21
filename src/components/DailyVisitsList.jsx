@@ -28,17 +28,26 @@ export const shortDay = (d) => {
 
 // responseChips (session 42, Sales Monitor only): the response as a coloured
 // pill — the word kept. Off by default, so the Insights panel is unchanged.
-export default function DailyVisitsList({ model, onOpenPerson = null, noContactTestid = "monitor-no-visit", showOutcome = true, responseChips = false }) {
-  const dayOff = isDayOff(model.day);
+// range (Sales Monitor, 21 Dec 2026): utils/salesMonitor.visitRange's result.
+// Given, the list shows that From–To range instead of model.day — with a date
+// on every row when it spans more than one day. Not given (Insights), nothing
+// changes.
+export default function DailyVisitsList({ model, onOpenPerson = null, noContactTestid = "monitor-no-visit", showOutcome = true, responseChips = false, range = null }) {
+  const contacts = range ? range.rows : model.dayContacts;
+  const noContact = range ? range.noContact : model.noVisitPeople;
+  const dayOff = range ? range.allDaysOff : isDayOff(model.day);
+  const showDate = !!range && !range.single;
+  const when = range && !range.single ? `${shortDay(range.from)} – ${shortDay(range.to)}` : shortDay(range ? range.from : model.day);
   const [sheet, setSheet] = useState(null);
   const closeSheet = useCallback(() => setSheet(null), []);
   const byPerson = new Map();
-  model.dayContacts.forEach((r) => {
+  contacts.forEach((r) => {
     if (!byPerson.has(r.ownerId)) byPerson.set(r.ownerId, []);
     byPerson.get(r.ownerId).push(r);
   });
+  // One day: in time order. A range: newest day first, each day in time order.
   const groups = [...byPerson.entries()]
-    .map(([pid, rows]) => [pid, [...rows].sort((a, b) => String(a.time || "").localeCompare(String(b.time || "")))])
+    .map(([pid, rows]) => [pid, [...rows].sort((a, b) => (showDate ? b.date.localeCompare(a.date) : 0) || String(a.time || "").localeCompare(String(b.time || "")))])
     .sort((a, b) => a[1][0].person.localeCompare(b[1][0].person));
 
   return (
@@ -60,6 +69,7 @@ export default function DailyVisitsList({ model, onOpenPerson = null, noContactT
                       title="Open the visit"
                       className="cursor-pointer hover:bg-gray-50 focus:outline-none focus-visible:bg-gray-50"
                     >
+                      {showDate && <td className="py-1.5 pr-2 text-gray-600 whitespace-nowrap w-24" data-testid="day-row-date">{shortDay(r.date)}</td>}
                       <td className="py-1.5 pr-2 font-mono text-gray-500 w-12">{r.time || "—"}</td>
                       <td className="py-1.5 pr-2 w-20">{r.kindLabel}</td>
                       {/* Session 40: the purpose, once the column exists (no amount: 40a). */}
@@ -89,15 +99,15 @@ export default function DailyVisitsList({ model, onOpenPerson = null, noContactT
           </div>
         </div>
       ))}
-      {!model.dayContacts.length && <p className="text-sm text-gray-500">Nothing logged on {shortDay(model.day)}.</p>}
+      {!contacts.length && <p className="text-sm text-gray-500">Nothing logged {range && !range.single ? "from" : "on"} {when}.</p>}
       {sheet && <VisitSheet row={sheet} nameOf={model.userName || (() => null)} onClose={closeSheet} showPurpose={!!model.purposeColumns} />}
       <div data-testid={noContactTestid}>
         <h3 className="text-sm font-semibold text-gray-800">
-          No contact that day ({model.noVisitPeople.length}){dayOff ? " — a day off, not flagged" : ""}
+          {range && !range.single ? "No contact in these dates" : "No contact that day"} ({noContact.length}){dayOff ? (range && !range.single ? " — all days off, not flagged" : " — a day off, not flagged") : ""}
         </h3>
-        {model.noVisitPeople.length ? (
+        {noContact.length ? (
           <ul className="mt-1 flex flex-wrap gap-1.5">
-            {model.noVisitPeople.map((p) => {
+            {noContact.map((p) => {
               const cls = dayOff
                 ? "border-gray-200 bg-gray-50 text-gray-600"
                 : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100";

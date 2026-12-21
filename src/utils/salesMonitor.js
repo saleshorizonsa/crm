@@ -909,6 +909,8 @@ export function computeSalesMonitor(raw, { divisionId = null, visitDay = null, n
     planCustomerRows,
     grid: { days: gridDays, rows: grid },
     noVisitPeople: cards.visits.noVisit.map((id) => ({ id, name: nameOf(id), lastVisit: lastContactOf.get(id) || null })),
+    // Everyone the visit lists hold to account, for a From–To range (visitRange).
+    visitPeople: visitPeople.map((id) => ({ id, name: nameOf(id), lastVisit: lastContactOf.get(id) || null })),
     exceptions,
     outcomeOfItem,
     customerOfDeal,
@@ -935,6 +937,102 @@ export function computeSalesMonitor(raw, { divisionId = null, visitDay = null, n
  * { kind: 'deal', dealId } | { kind: 'plan', oppId } | { kind: 'person', personId }.
  * Newest first within severity high → medium → low.
  */
+/**
+ * VISITS OVER A FROM–TO RANGE (the Sales Monitor's visits section, 21 Dec 2026).
+ *
+ * The page already holds every contact up to the end of the month it shows
+ * (contactRows; "last visit" needs the history), so a range is a filter, not a
+ * new read. `to` is capped at that month's end — on the current month, today.
+ * "In plan" is about THE PAGE'S MONTH's plan: a contact dated outside that
+ * month gets inPlan null (shown "—"), never another month's tag by mistake.
+ *
+ * noContact: the people the day list holds to account with nothing logged in
+ * the whole range. allDaysOff: every day of the range is a weekend day, so
+ * they are listed but not flagged (as for a single day off).
+ */
+export function visitRange(model, from, to) {
+  if (!model) return null;
+  const last = model.isCurrent ? model.today : model.monthEnd;
+  let a = String(from || model.day).slice(0, 10);
+  let b = String(to || from || model.day).slice(0, 10);
+  if (b > last) b = last;
+  if (a > b) a = b;
+  const inMonth = (d) => d >= model.monthStart && d <= model.monthEnd;
+  const rows = (model.contactRows || [])
+    .filter((c) => c.date >= a && c.date <= b)
+    .map((c) => (inMonth(c.date) ? c : { ...c, inPlan: null, planValue: null, planOutcome: null }));
+  const seen = new Set(rows.map((c) => c.ownerId));
+  const span = daysBetween(a, b) + 1;
+  let allDaysOff = true;
+  for (let i = 0; i < span; i += 1) {
+    if (!isDayOff(addDays(a, i))) { allDaysOff = false; break; }
+  }
+  return {
+    from: a,
+    to: b,
+    single: a === b,
+    days: span,
+    rows,
+    noContact: (model.visitPeople || []).filter((p) => !seen.has(p.id)),
+    allDaysOff,
+  };
+}
+
+/**
+ * The spreadsheet for a visit range: one row per visit, call or WhatsApp
+ * (newest first, as the page lists them), and a count per salesman per day.
+ * Pure, so it is tested without a browser; the page hands it to exportToExcel.
+ */
+export function visitRangeSheets(range, { purposeColumns = false, purposeLabel = {}, monthLabelText = '' } = {}) {
+  if (!range) return [];
+  const planHeader = monthLabelText ? `In plan (${monthLabelText})` : 'In plan';
+  const valueHeader = monthLabelText ? `Plan value (${monthLabelText}), SAR` : 'Plan value, SAR';
+  const visits = [...range.rows]
+    .sort((x, y) => y.date.localeCompare(x.date) || x.person.localeCompare(y.person) || String(x.time || '').localeCompare(String(y.time || '')))
+    .map((r) => {
+      const row = {
+        Date: r.date,
+        Time: r.time || '',
+        Salesman: r.person,
+        Type: r.kindLabel || r.kind || '',
+      };
+      if (purposeColumns) row.Purpose = purposeLabel[r.purpose] || r.purpose || '';
+      Object.assign(row, {
+        Customer: r.customerKnown ? r.customer : NO_CUSTOMER,
+        Deal: r.dealTitle || '',
+        [planHeader]: r.inPlan === null ? '' : r.inPlan ? 'Yes' : 'No',
+        [valueHeader]: r.inPlan ? r.planValue : '',
+        Response: r.response || '',
+        'Next action': r.nextAction || '',
+        'Follow-up date': r.followUp ? String(r.followUp).slice(0, 10) : '',
+        'Duration, min': r.durationMinutes ?? '',
+        Outcome: r.planOutcome || '',
+        Notes: r.notes || '',
+      });
+      return row;
+    });
+  const days = Array.from({ length: range.days }, (_, i) => addDays(range.from, i));
+  const people = new Map();
+  (range.rows || []).forEach((r) => {
+    if (!people.has(r.ownerId)) people.set(r.ownerId, { name: r.person, n: new Map() });
+    const p = people.get(r.ownerId);
+    p.n.set(r.date, (p.n.get(r.date) || 0) + 1);
+  });
+  range.noContact.forEach((p) => { if (!people.has(p.id)) people.set(p.id, { name: p.name, n: new Map() }); });
+  const perDay = [...people.values()]
+    .sort((x, y) => x.name.localeCompare(y.name))
+    .map((p) => {
+      const row = { Salesman: p.name };
+      days.forEach((d) => { row[d] = p.n.get(d) || 0; });
+      row.Total = days.reduce((s, d) => s + (p.n.get(d) || 0), 0);
+      return row;
+    });
+  return [
+    { name: 'Visits', data: visits },
+    { name: 'Per salesman per day', data: perDay },
+  ];
+}
+
 export function buildExceptions(c) {
   const T = THRESHOLDS;
   const out = [];
