@@ -1,4 +1,4 @@
--- plan_records_team_rls.sql — NOT APPLIED
+-- plan_records_team_rls.sql — APPLIED to production 21 Dec 2026 (user approved; checked live after)
 --
 -- opportunities and future_orders: create / edit / delete / reassign only for
 -- your own records, your reporting line's, or as a director / head / admin.
