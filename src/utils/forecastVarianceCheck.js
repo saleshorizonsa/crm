@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { fetchReturns, computeReturns } from './planningCalculations';
+import { returnsReadFailed } from './returnsReadStatus';
 
 // Forecast vs Actual (±10%) variance check.
 //
@@ -111,6 +112,13 @@ export async function checkForecastVariance(companyId) {
     const monthReturns = await fetchReturns({
       companyId, ownerIds: ids, start: monthStart, end: monthEnd,
     });
+    // Without returns every "actual" reads high, and a flag written now is
+    // permanent (already-assessed people are skipped next time). Assess
+    // nobody this run; the next run, with returns, does it properly.
+    if (returnsReadFailed(monthReturns)) {
+      console.warn('checkForecastVariance: returns not read, assessment skipped this run');
+      return none;
+    }
     const returnsPer = computeReturns({
       returns: monthReturns, contributorIds: ids, start: monthStart, end: monthEnd,
     }).perPerson;
