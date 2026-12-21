@@ -404,3 +404,34 @@ export function useCustomerForecast(companyId) {
   }, [companyId, enabled]);
   return state;
 }
+
+// ── Target draft from the locked forecast (21 Dec 2026, utils/targetDraft.js) ──
+// No DB change: targets are written to sales_targets under its own rules
+// (director → managers; manager → himself and his team, within what he holds).
+
+/** The latest LOCKED run the caller can see, its lines (Phase B read rules) with its locked adjustments. null if none is locked. */
+export async function lockedForecastLines(companyId) {
+  const runs = await runsForMe(companyId);
+  const run = (runs || []).filter((r) => r.status === 'locked')
+    .sort((a, b) => String(b.run_month).localeCompare(String(a.run_month)) || String(b.locked_at || '').localeCompare(String(a.locked_at || '')))[0];
+  if (!run) return null;
+  const [lines, adj] = await Promise.all([
+    all(() => supabase.from('forecast_lines').select('customer_key, contact_id, product_group, target_month, qty, value, status, owner_id, division_id, match_status')
+      .eq('run_id', run.id).order('id')),
+    lockedAdjustments(companyId).then((m) => m.get(run.id) || []).catch(() => []),
+  ]);
+  return { run, lines: applyAdjustments(lines, adj) };
+}
+
+/** Every target of the year the caller may read. */
+export const targetsOfYear = (companyId, year) => all(() => supabase.from('sales_targets')
+  .select('id, assigned_to, assigned_by, company_id, division_id, period_type, period_start, period_end, target_amount, status, target_type, notes')
+  .eq('company_id', companyId).gte('period_start', `${year}-01-01`).lte('period_start', `${year}-12-31`).order('id'));
+
+/** Insert targets in one request: the database checks every row and writes all or none. */
+export async function createTargets(rows) {
+  if (!rows.length) return [];
+  const { data, error } = await supabase.from('sales_targets').insert(rows).select('id');
+  if (error) fail(error);
+  return data || [];
+}
