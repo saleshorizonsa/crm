@@ -500,7 +500,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
               <Td right className="text-gray-600">{t0(x.qty)}</Td>
               <Td right className="text-gray-600">{x.lastYear == null ? "—" : n0(x.lastYear)}</Td>
               <Td right data-testid="erpfc-actual">{x.actual == null ? <span className="text-gray-400">{L("not uploaded", "لم يُرفع")}</span> : n0(x.actual)}</Td>
-              <Td right className={x.diff == null ? "" : x.inRange ? "text-emerald-700" : "text-amber-700"}>
+              <Td right className={x.diff == null || x.inRange == null ? "" : x.inRange ? "text-emerald-700" : "text-amber-700"}>
                 {x.diff == null ? "—" : `${x.diff >= 0 ? "+" : "−"}${n0(Math.abs(x.diff))}${x.diffPct != null ? ` (${x.diff >= 0 ? "+" : "−"}${pctText(Math.abs(x.diffPct))})` : ""}`}
               </Td>
             </tr>
