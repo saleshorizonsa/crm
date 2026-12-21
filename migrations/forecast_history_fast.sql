@@ -1,5 +1,6 @@
 -- ============================================================================
--- NOT APPLIED. Written 2026-12-21. Needs migrations/forecast_phase_b.sql (applied).
+-- APPLIED to production 2026-12-21 (by Claude, at the user's request), as migration
+-- forecast_history_fast. Written 2026-12-21. Needs migrations/forecast_phase_b.sql (applied).
 --
 -- "ERP history could not be read: canceling statement due to statement timeout"
 -- on the Forecast page for managers, supervisors and salesmen.
