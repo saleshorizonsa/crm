@@ -475,7 +475,10 @@ export default function SalesDivisions() {
             .lte("return_date", monthEnd),
         ]);
 
-      const failed = [usersRes, dealsRes, targetsRes, deals3mRes, oppsRes, futureRes].find((r) => r.error);
+      // Sales returns are part of every Achieved figure here (net of credit
+      // notes), so a failed returns read stops the page like the other figure
+      // reads. It used to only warn, and Achieved silently showed gross.
+      const failed = [usersRes, dealsRes, targetsRes, deals3mRes, oppsRes, futureRes, returnsRes].find((r) => r.error);
       if (failed) throw failed.error;
       if (divisionsRes.error) {
         setDivisionsNote("Sales divisions could not be loaded, so everyone is shown under Unassigned.");
@@ -484,7 +487,6 @@ export default function SalesDivisions() {
       if (flagsRes.error) console.warn("Sales Divisions: salesman_flags not loaded:", flagsRes.error.message);
       if (escalationsRes.error) console.warn("Sales Divisions: escalation_logs not loaded:", escalationsRes.error.message);
 
-      if (returnsRes.error) console.warn("Sales Divisions: deal_returns not loaded:", returnsRes.error.message);
       // Additional divisions per user. Failure degrades to primary-only,
       // which is the pre-multi-division behaviour rather than a blank screen.
       // Narrowed to the scope: a salesman has no business reading the whole
@@ -547,13 +549,11 @@ export default function SalesDivisions() {
         deals3m: deals3mRes.data || [],
         opps: oppsRes.data || [],
         futureOrders: futureRes.data || [],
-        returns: returnsRes.error
-          ? []
-          : (returnsRes.data || []).map((r) => ({
-            ...r,
-            owner_id: r.deals?.owner_id ?? null,
-            division_id: r.deals?.division_id ?? null,
-          })),
+        returns: (returnsRes.data || []).map((r) => ({
+          ...r,
+          owner_id: r.deals?.owner_id ?? null,
+          division_id: r.deals?.division_id ?? null,
+        })),
         flags: flagsRes.error ? [] : flagsRes.data || [],
         escalations: escalationsRes.error ? [] : escalationsRes.data || [],
         monthStart,
