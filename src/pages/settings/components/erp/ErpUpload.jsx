@@ -197,7 +197,7 @@ export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
           Imported {result.inserted.toLocaleString()} new line{result.inserted === 1 ? "" : "s"}
           {result.duplicates > 0 && <> · {result.duplicates.toLocaleString()} already imported, skipped</>}.
           Net {SAR(result.batch.total_net, 2)} SAR, {monthLabel(result.batch.period_from)} – {monthLabel(result.batch.period_to)}.
-          The batch is <b>pending</b> until Finance reconciles it. <Btn kind="link" onClick={onOpenBatches}>Open batches</Btn>
+          The batch is <b>pending</b> until it is checked and marked Reconciled. <Btn kind="link" onClick={onOpenBatches}>Open batches</Btn>
         </Note>
       ) : (
         <Note tone="info" data-testid="erp-import-result">
