@@ -16,6 +16,7 @@ import {
   OUTCOME_HELP,
   outcomeLabelsFor,
   DEPARTED_ID,
+  visitRange,
 } from "utils/salesMonitor";
 import { THRESHOLDS } from "utils/salesMonitorThresholds";
 import { purposeSplitText } from "utils/visitPurpose";
@@ -146,6 +147,10 @@ export default function SalesMonitor() {
   const [monthKey, setMonthKey] = useState(linkDay ? linkDay.slice(0, 7) : linkMonth || thisMonthKey());
   const [divisionId, setDivisionId] = useState(params.get("division") || "");
   const [visitDay, setVisitDay] = useState(linkDay);
+  // The visits section's From–To range (21 Dec 2026). Both null = the model's
+  // day, so the page opens exactly as before (today, or the linked day).
+  const [visitFrom, setVisitFrom] = useState(linkDay);
+  const [visitTo, setVisitTo] = useState(linkDay);
   const firstMonth = React.useRef(true);
   const [raw, setRaw] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -177,6 +182,8 @@ export default function SalesMonitor() {
   useEffect(() => {
     if (firstMonth.current) { firstMonth.current = false; return; }
     setVisitDay(null);
+    setVisitFrom(null);
+    setVisitTo(null);
   }, [monthKey]);
 
   const model = useMemo(
@@ -294,6 +301,20 @@ export default function SalesMonitor() {
 
   const feed = model.exceptions.filter((e) => sevFilter === "all" || e.severity === sevFilter);
   const maxDay = model.isCurrent ? model.today : model.monthEnd;
+  // The visits range: To is any day up to maxDay; the model's own day (the
+  // cards) follows it while it is in the month. From is any day up to To.
+  const range = visitRange(model, visitFrom || visitTo || model.day, visitTo || model.day);
+  const setRangeFrom = (d) => {
+    if (!d) return;
+    setVisitFrom(d);
+    if (d > (visitTo || model.day)) { setVisitTo(d); setVisitDay(d >= model.monthStart ? d : null); }
+  };
+  const setRangeTo = (d) => {
+    if (!d) return;
+    setVisitTo(d);
+    setVisitDay(d >= model.monthStart && d <= model.monthEnd ? d : null);
+    if ((visitFrom || model.day) > d) setVisitFrom(d);
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -572,24 +593,39 @@ export default function SalesMonitor() {
         <section className="bg-white border border-gray-200 rounded-xl" aria-label="Daily visits">
           <div className="px-4 py-3 border-b border-gray-100 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div>
-              <h2 className="text-base font-semibold text-gray-900">Visits, calls and WhatsApps — {shortDay(model.day)}</h2>
-              <p className="text-xs text-gray-600">"In plan" = the customer has an open or converted plan item of this salesman this month.</p>
+              <h2 className="text-base font-semibold text-gray-900">
+                Visits, calls and WhatsApps — {range.single ? shortDay(range.from) : `${shortDay(range.from)} – ${shortDay(range.to)}`}
+                {!range.single && <span className="font-normal text-gray-500"> · {range.rows.length}</span>}
+              </h2>
+              <p className="text-xs text-gray-600">"In plan" = the customer has an open or converted plan item of this salesman in {period}; contacts outside {period} show "—".</p>
             </div>
-            <label className="text-xs text-gray-600">
-              <span className="block mb-1">Day</span>
-              <input
-                type="date"
-                data-testid="monitor-day"
-                value={model.day}
-                min={model.monthStart}
-                max={maxDay}
-                onChange={(e) => e.target.value && setVisitDay(e.target.value)}
-                className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white"
-              />
-            </label>
+            <div className="flex items-end gap-2 flex-wrap">
+              <label className="text-xs text-gray-600">
+                <span className="block mb-1">From</span>
+                <input
+                  type="date"
+                  data-testid="monitor-day-from"
+                  value={range.from}
+                  max={range.to}
+                  onChange={(e) => setRangeFrom(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white"
+                />
+              </label>
+              <label className="text-xs text-gray-600">
+                <span className="block mb-1">To</span>
+                <input
+                  type="date"
+                  data-testid="monitor-day"
+                  value={range.to}
+                  max={maxDay}
+                  onChange={(e) => setRangeTo(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white"
+                />
+              </label>
+            </div>
           </div>
           <div className="p-4 space-y-4">
-            <DailyVisitsList model={model} onOpenPerson={openPerson} responseChips />
+            <DailyVisitsList model={model} onOpenPerson={openPerson} responseChips range={range} />
 
             {/* month to date */}
             <div>

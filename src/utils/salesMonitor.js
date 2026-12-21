@@ -909,6 +909,8 @@ export function computeSalesMonitor(raw, { divisionId = null, visitDay = null, n
     planCustomerRows,
     grid: { days: gridDays, rows: grid },
     noVisitPeople: cards.visits.noVisit.map((id) => ({ id, name: nameOf(id), lastVisit: lastContactOf.get(id) || null })),
+    // Everyone the visit lists hold to account, for a From–To range (visitRange).
+    visitPeople: visitPeople.map((id) => ({ id, name: nameOf(id), lastVisit: lastContactOf.get(id) || null })),
     exceptions,
     outcomeOfItem,
     customerOfDeal,
@@ -935,6 +937,47 @@ export function computeSalesMonitor(raw, { divisionId = null, visitDay = null, n
  * { kind: 'deal', dealId } | { kind: 'plan', oppId } | { kind: 'person', personId }.
  * Newest first within severity high → medium → low.
  */
+/**
+ * VISITS OVER A FROM–TO RANGE (the Sales Monitor's visits section, 21 Dec 2026).
+ *
+ * The page already holds every contact up to the end of the month it shows
+ * (contactRows; "last visit" needs the history), so a range is a filter, not a
+ * new read. `to` is capped at that month's end — on the current month, today.
+ * "In plan" is about THE PAGE'S MONTH's plan: a contact dated outside that
+ * month gets inPlan null (shown "—"), never another month's tag by mistake.
+ *
+ * noContact: the people the day list holds to account with nothing logged in
+ * the whole range. allDaysOff: every day of the range is a weekend day, so
+ * they are listed but not flagged (as for a single day off).
+ */
+export function visitRange(model, from, to) {
+  if (!model) return null;
+  const last = model.isCurrent ? model.today : model.monthEnd;
+  let a = String(from || model.day).slice(0, 10);
+  let b = String(to || from || model.day).slice(0, 10);
+  if (b > last) b = last;
+  if (a > b) a = b;
+  const inMonth = (d) => d >= model.monthStart && d <= model.monthEnd;
+  const rows = (model.contactRows || [])
+    .filter((c) => c.date >= a && c.date <= b)
+    .map((c) => (inMonth(c.date) ? c : { ...c, inPlan: null, planValue: null, planOutcome: null }));
+  const seen = new Set(rows.map((c) => c.ownerId));
+  const span = daysBetween(a, b) + 1;
+  let allDaysOff = true;
+  for (let i = 0; i < span; i += 1) {
+    if (!isDayOff(addDays(a, i))) { allDaysOff = false; break; }
+  }
+  return {
+    from: a,
+    to: b,
+    single: a === b,
+    days: span,
+    rows,
+    noContact: (model.visitPeople || []).filter((p) => !seen.has(p.id)),
+    allDaysOff,
+  };
+}
+
 export function buildExceptions(c) {
   const T = THRESHOLDS;
   const out = [];
