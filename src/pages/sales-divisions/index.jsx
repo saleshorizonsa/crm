@@ -412,14 +412,12 @@ export default function SalesDivisions() {
           // loaded-in invoices can only be "won", so without them every division's
           // rate reads high and its Required Plan reads low.
           //
-          // is_imported is deliberately NOT selected: this read is one leg of a
-          // Promise.all with no room to retry, and asking for a column that does
-          // not exist yet would 400 the whole page. invoice_number carries the
-          // rule until migrations/add_deals_is_imported.sql is applied; add
-          // is_imported to this select afterwards.
+          // is_imported is read too (deals.is_imported exists in production,
+          // checked 21 Dec 2026): it marks imported history whose PRE-CRM
+          // placeholder was later replaced by a real ERP invoice number.
           supabase
             .from("deals")
-            .select("id, stage, owner_id, division_id, created_at, closed_at, invoice_number")
+            .select("id, stage, owner_id, division_id, created_at, closed_at, invoice_number, is_imported")
             .eq("company_id", company.id)
             .in("owner_id", scopeIds)
             .gte("created_at", new Date(now.getFullYear(), now.getMonth() - 3, 1).toISOString())
