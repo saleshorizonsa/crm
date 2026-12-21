@@ -210,14 +210,12 @@ export default function CoverageConsole() {
         // counts as a won deal and the rate reads ~12 points high, which
         // understates Required Plan for every node on this screen.
         //
-        // is_imported is NOT selected here: this read is part of a
-        // Promise.all with no room to retry, and selecting a column that does
-        // not exist yet would 400 the whole screen. invoice_number carries the
-        // rule until the migration lands; add is_imported to this select
-        // afterwards.
+        // is_imported is read too (deals.is_imported exists in production,
+        // checked 21 Dec 2026): it marks imported history whose PRE-CRM
+        // placeholder was later replaced by a real ERP invoice number.
         supabase
           .from("deals")
-          .select("id, stage, owner_id, division_id, created_at, closed_at, invoice_number")
+          .select("id, stage, owner_id, division_id, created_at, closed_at, invoice_number, is_imported")
           .eq("company_id", company.id)
           .gte(
             "created_at",
