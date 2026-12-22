@@ -340,3 +340,54 @@ export function tonsByGroupMonth(lines) {
   });
   return { groups, rows: [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([month, v]) => ({ month, ...v })) };
 }
+
+/* ── New customers line (22 Dec 2026) ── */
+
+/**
+ * The run's new customers estimate (summary.new_customers, see utils/forecastSimple:newCustomersEstimate)
+ * for a view, by month, less the new business the salesmen have named in the lines shown
+ * (approved "New business" adjustments, match_status 'new'), so a named new customer is
+ * never counted twice. The company view takes all of it, a division its share; a salesman
+ * view, or a scoped user, none (new customers have no owner yet). null = nothing to show.
+ * → { months: [{ month, estimate, named, value, low, high }], estimate, named, value, low, high }
+ */
+export function newCustomersFor(nc, view, lines, scoped = false) {
+  if (!nc || !Array.isArray(nc.next12) || scoped || !view || view.level === 'salesman') return null;
+  const share = view.level === 'company' ? 1
+    : num((nc.by_division || []).find((d) => (d.division_id || null) === (view.id || null))?.share);
+  if (!(share > 0)) return null;
+  const named = new Map();
+  (lines || []).forEach((l) => {
+    if (l.match_status !== 'new') return;
+    const k = ym(l.target_month);
+    named.set(k, (named.get(k) || 0) + num(l.value));
+  });
+  const months = nc.next12.map((m) => {
+    const month = ym(m.month);
+    const estimate = num(m.value) * share;
+    const nm = named.get(month) || 0;
+    const value = Math.max(0, estimate - nm);
+    const k = estimate > 0 ? value / estimate : 0;
+    return { month, estimate, named: nm, value, low: num(m.low) * share * k, high: num(m.high) * share * k };
+  });
+  const sum = (f) => months.reduce((a, m) => a + m[f], 0);
+  return { months, estimate: sum('estimate'), named: sum('named'), value: sum('value'), low: sum('low'), high: sum('high') };
+}
+
+/** Forecast months [{ month, value, low, high, qty }] with the new customers line added (value and range). */
+export function withNewCustomers(fcMonths, ncv) {
+  if (!ncv) return fcMonths;
+  const by = new Map(ncv.months.map((m) => [m.month, m]));
+  return (fcMonths || []).map((m) => {
+    const n = by.get(m.month);
+    if (!n) return { ...m, existing: m.value, newCustomers: 0 };
+    return {
+      ...m,
+      existing: m.value,
+      newCustomers: n.value,
+      value: num(m.value) + n.value,
+      low: m.low == null ? null : num(m.low) + n.low,
+      high: m.high == null ? null : num(m.high) + n.high,
+    };
+  });
+}

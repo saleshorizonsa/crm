@@ -94,18 +94,55 @@ export function forecastByPerson(lines, users, year) {
   return { year, sources, people, toAssign };
 }
 
-/** Step 1: one yearly amount per manager × division. growth: { [division_id]: percent }. */
-export function managerAllocations(people, growth = {}) {
+/**
+ * New customers line of the locked run, per division, for the year (22 Dec 2026):
+ * the division's share of summary.new_customers.value, less the new business already
+ * named in the lines for that division (approved "New business" adjustments,
+ * match_status 'new'), never below 0. → { [division_id or '']: amount }
+ */
+export function newCustomersByDivision(nc, lines) {
+  const out = {};
+  if (!nc || !(num(nc.value) > 0)) return out;
+  const named = {};
+  (lines || []).forEach((l) => {
+    if (l.match_status !== 'new') return;
+    const d = l.division_id || '';
+    named[d] = (named[d] || 0) + num(l.value);
+  });
+  (nc.by_division || []).forEach((d) => {
+    const k = d.division_id || '';
+    const v = Math.max(0, num(nc.value) * num(d.share) - (named[k] || 0));
+    if (v > 0) out[k] = v;
+  });
+  return out;
+}
+
+/**
+ * Step 1: one yearly amount per manager × division. growth: { [division_id]: percent }.
+ * newByDivision (optional, newCustomersByDivision): the division's new customers amount,
+ * shared among its managers by their team's forecast in it; the growth applies to the
+ * forecast and the new customers together. A division with new customers but no manager
+ * (or Unassigned) is returned in `unplaced` on the array.
+ */
+export function managerAllocations(people, growth = {}, newByDivision = {}) {
   const acc = new Map();
+  const divForecast = new Map();
   (people || []).forEach((p) => {
     const k = `${p.manager_id}\u0001${p.division_id}`;
     if (!acc.has(k)) acc.set(k, { manager_id: p.manager_id, division_id: p.division_id, forecast: 0 });
     acc.get(k).forecast += p.total;
+    divForecast.set(p.division_id, (divForecast.get(p.division_id) || 0) + p.total);
   });
-  return [...acc.values()].map((a) => {
+  const out = [...acc.values()].map((a) => {
     const g = num(growth[a.division_id]);
-    return { ...a, growth: g, amount: Math.round(a.forecast * (1 + g / 100)) };
+    const df = divForecast.get(a.division_id) || 0;
+    const nc = df > 0 ? num(newByDivision[a.division_id || '']) * (a.forecast / df) : 0;
+    return { ...a, newCustomers: Math.round(nc), growth: g, amount: Math.round((a.forecast + nc) * (1 + g / 100)) };
   }).filter((a) => a.amount > 0).sort((a, b) => b.amount - a.amount);
+  out.unplaced = Object.entries(newByDivision || {})
+    .filter(([d, v]) => num(v) > 0.5 && (!d || !(divForecast.get(d) > 0)))
+    .map(([d, v]) => ({ division_id: d || null, amount: Math.round(num(v)) }));
+  return out;
 }
 
 /**

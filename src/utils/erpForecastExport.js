@@ -23,6 +23,10 @@ export function viewSheets(v) {
     { Item: "Data through", Value: ym(v.run?.data_through) },
     { Item: "Status", Value: v.run?.status === "locked" ? `Locked ${String(v.run.locked_at || "").slice(0, 10)}` : "Preview — not locked yet" },
     { Item: "Next 12 months, SAR", Value: r0(t.next12) },
+    ...(t.newCustomers == null ? [] : [
+      { Item: "  of which existing customers, SAR", Value: r0(t.existing) },
+      { Item: "  of which new customers (estimate), SAR", Value: r0(t.newCustomers) },
+    ]),
     { Item: "Likely range, SAR", Value: t.low == null ? "" : `${r0(t.low)} – ${r0(t.high)}` },
     { Item: "Next 12 months, tons", Value: r1(t.tons) },
     { Item: "Last 12 months actual, SAR", Value: t.last12 == null ? "" : r0(t.last12) },
@@ -39,7 +43,8 @@ export function viewSheets(v) {
   const sheets = [
     { name: "Summary", data: summary },
     { name: "Months", data: (v.months || []).map((m) => ({
-      Month: m.month, "Forecast SAR": r0(m.value), "Low SAR": m.low == null ? "" : r0(m.low), "High SAR": m.high == null ? "" : r0(m.high),
+      Month: m.month, "Forecast SAR": r0(m.value), ...(m.newCustomers == null ? {} : { "of which new customers SAR": r0(m.newCustomers) }),
+      "Low SAR": m.low == null ? "" : r0(m.low), "High SAR": m.high == null ? "" : r0(m.high),
       "Forecast tons": r1(m.qty), "Same month last year SAR": m.lastYear == null ? "" : r0(m.lastYear), "Actual SAR": m.actual == null ? "" : r0(m.actual),
     })) },
     { name: "Product groups", data: (v.groups || []).map((g) => ({

@@ -41,6 +41,7 @@ export const STATUS_LAPSED_MIN_DAYS = 120;  // never Lapsed within 120 days of t
 export const HORIZON = 12;
 export const BACKTEST_MONTHS = 12;
 export const RANGE_PERCENTILE = 0.8;
+export const NEW_CUSTOMER_YEARS = 3;     // the new customers line: average of the last 3 years
 
 export const METHOD_NOTES = [
   'Quantities of different units inside one product group are added as they are (quantity first, as the brief says).',
@@ -59,6 +60,7 @@ export const METHOD_NOTES = [
   'Customer × product groups with nothing forecast in any of the 12 months are not stored.',
   'Division of a customer × product group: the customer\'s division (an export customer → Export); else the product group\'s division from the company\'s list; else the owner\'s primary division; else Unassigned. The back-test uses the same rule.',
   'The ERP tables hold no customer master salesman: unmatched customers are "Unassigned" as salesman.',
+  'New customers line: customers whose first ERP sale falls inside a 12-month window, and what they bought in that window, for each of the last 3 windows ending at the last month with data (a window needs 12 months of history before it). The line is their average, spread over the months as it fell in those windows, and split by division the same way; its range is the lowest to the highest of those years.',
 ];
 
 // ── months as integers ─────────────────────────────────────────────────────────
@@ -135,6 +137,70 @@ export function levelTotals(lines, backtest) {
     const r = p80.has(k) && p80.get(k) != null ? Number(p80.get(k)) : null;
     return { ...e, r, ...rangeOf(e.value, r) };
   }).sort((a, b) => (a.level === b.level ? b.value - a.value : a.level === 'division' ? -1 : 1));
+}
+
+/**
+ * NEW CUSTOMERS LINE (22 Dec 2026). The model forecasts only customers who have
+ * bought before; this estimates what customers who have not bought yet will bring.
+ * For each of the last `years` 12-month windows ending at D (newest first; a window
+ * counts only with 12 months of history before it): the customers whose first sale
+ * is inside the window, and their net sales inside it. The estimate is the average
+ * of those windows, by month of the window (month 1 = first month after the data),
+ * and by division (the model's own division rule). Range: lowest to highest window.
+ * kg: indexHistory().kg; levelOf(k, group) → { division }; c = first forecast month.
+ * → null, or { method, years: [...], value, low, high, next12: [{ month, value, low, high }],
+ *              by_division: [{ division_id, value, share }] }
+ */
+export function newCustomersEstimate({ kg, keys, levelOf, D, minIdx, years = NEW_CUSTOMER_YEARS }) {
+  const first = new Map();
+  kg.forEach((s) => s.months.forEach((v, i) => {
+    if ((num(v.qty) || num(v.net)) && (!first.has(s.key) || i < first.get(s.key))) first.set(s.key, i);
+  }));
+  const wins = [];
+  for (let y = 1; y <= years; y += 1) {
+    const from = D - 12 * y + 1;
+    if (from - minIdx < 12) break;
+    wins.push({ from, to: from + 11, months: Array(12).fill(0), value: 0, div: new Map(), keys: new Set() });
+  }
+  if (!wins.length) return null;
+  kg.forEach((s) => {
+    const f = first.get(s.key);
+    if (f == null) return;
+    const w = wins.find((x) => f >= x.from && f <= x.to);
+    if (!w) return;
+    const div = levelOf(keys.get(s.key), s.group).division || null;
+    s.months.forEach((v, i) => {
+      if (i < w.from || i > w.to) return;
+      const n = num(v.net);
+      w.months[i - w.from] += n; w.value += n;
+      w.div.set(div, (w.div.get(div) || 0) + n);
+      w.keys.add(s.key);
+    });
+  });
+  const value = wins.reduce((a, w) => a + w.value, 0) / wins.length;
+  if (!(value > 0)) return null;
+  const lowY = Math.max(0, Math.min(...wins.map((w) => w.value)));
+  const highY = Math.max(...wins.map((w) => w.value));
+  const r0 = (x) => Math.round(x);
+  const next12 = Array.from({ length: 12 }, (_, o) => {
+    const v = Math.max(0, wins.reduce((a, w) => a + w.months[o], 0) / wins.length);
+    return { month: idxToMonth(D + 1 + o).slice(0, 7), value: r0(v), low: r0(v * (lowY / value)), high: r0(v * (highY / value)) };
+  });
+  const divAll = new Map();
+  wins.forEach((w) => w.div.forEach((n, d) => divAll.set(d, (divAll.get(d) || 0) + n)));
+  const divSum = [...divAll.values()].reduce((a, n) => a + Math.max(0, n), 0);
+  const by_division = [...divAll.entries()].filter(([, n]) => n > 0)
+    .map(([d, n]) => ({ division_id: d, share: Math.round((n / divSum) * 10000) / 10000, value: r0(value * (n / divSum)) }))
+    .sort((a, b) => b.value - a.value);
+  return {
+    method: `avg_${wins.length}y`,
+    years: wins.map((w) => ({ from: idxToMonth(w.from).slice(0, 7), to: idxToMonth(w.to).slice(0, 7), value: r0(w.value), customers: w.keys.size })),
+    value: r0(value),
+    low: r0(lowY),
+    high: r0(highY),
+    next12,
+    by_division,
+  };
 }
 
 // ── 1. customers: codes → customer keys ─────────────────────────────────────────
@@ -643,6 +709,7 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
     inactive_owners: inactiveOwners.size,
     range: companyP80,
     backtest_months: D - btFrom + 1,
+    new_customers: newCustomersEstimate({ kg: hist.kg, keys, levelOf, D, minIdx: hist.minIdx }),
     notes: METHOD_NOTES,
   };
   return { dataThrough: idxToMonth(D), lines, monthFactors, backtest, summary };

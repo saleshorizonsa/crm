@@ -195,7 +195,12 @@ export function lockedHistory(runs, actual, adjByRun = new Map()) {
     .sort((a, b) => String(b.run_month).localeCompare(String(a.run_month)))
     .map((r) => {
       const delta = adjustmentDelta(adjByRun.get(r.id) || []);
-      const months = (r.summary?.next12 || []).map((x) => ({ month: ym(x.month), value: num(x.value) + (delta.get(ym(x.month)) || 0) }))
+      // New customers line (22 Dec 2026): the estimate, less the new business named in approved adjustments.
+      const named = new Map();
+      (adjByRun.get(r.id) || []).filter((a) => a.status === 'approved' && a.kind === 'new')
+        .forEach((a) => (a.months || []).forEach((x) => named.set(ym(x.month), (named.get(ym(x.month)) || 0) + num(x.value))));
+      const nc = new Map((r.summary?.new_customers?.next12 || []).map((x) => [ym(x.month), Math.max(0, num(x.value) - (named.get(ym(x.month)) || 0))]));
+      const months = (r.summary?.next12 || []).map((x) => ({ month: ym(x.month), value: num(x.value) + (delta.get(ym(x.month)) || 0) + (nc.get(ym(x.month)) || 0) }))
         .filter((x) => actual && actual.has(x.month));
       const fc = months.reduce((a, x) => a + x.value, 0);
       const ac = months.reduce((a, x) => a + num(actual.get(x.month)), 0);
