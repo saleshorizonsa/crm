@@ -196,8 +196,9 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust }) {
   const choose = (k) => {
     setPick(k); setErr("");
     const e = choice.errors || {};
-    setReason(L(`Model: ${LINE_MODEL_LABELS[k].en}${k === choice.suggested ? " (suggested)" : ""}. Error ${errText(e[k])} against ${errText(e.current)} for the current model.`,
-      `النموذج: ${LINE_MODEL_LABELS[k].ar}. الخطأ ${errText(e[k])} مقابل ${errText(e.current)} للنموذج الحالي.`));
+    const u = choice.used || "current";
+    setReason(L(`Model: ${LINE_MODEL_LABELS[k].en}${k === choice.suggested ? " (suggested)" : ""}. Error ${errText(e[k])} against ${errText(e[u])} for ${LINE_MODEL_LABELS[u].en}.`,
+      `النموذج: ${LINE_MODEL_LABELS[k].ar}. الخطأ ${errText(e[k])} مقابل ${errText(e[u])} لـ${LINE_MODEL_LABELS[u].ar}.`));
   };
   const save = async () => {
     if (reason.trim().length < 5) { setErr(L("Give a reason (at least 5 characters).", "اذكر السبب (5 أحرف على الأقل).")); return; }
@@ -223,7 +224,7 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust }) {
             <Line type="monotone" dataKey="actual" name={L("Actual, SAR", "الفعلي، ريال")} stroke="#0f172a" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
             {LINE_MODEL_KEYS.map((k) => (
               <Line key={k} type="monotone" dataKey={k} name={ml(k, L)} stroke={MODEL_COLOURS[k]} strokeWidth={k === choice.suggested ? 3 : 1.5}
-                strokeDasharray={k === "current" ? "6 4" : undefined} dot={false} connectNulls={false} isAnimationActive={false} />
+                strokeDasharray={k === (choice.used || "current") ? undefined : "6 4"} dot={false} connectNulls={false} isAnimationActive={false} />
             ))}
           </LineChart>
         </ResponsiveContainer>
@@ -235,13 +236,13 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust }) {
             <Td className="whitespace-nowrap">
               <span className="inline-block w-2.5 h-2.5 rounded-full me-1.5 align-middle" style={{ background: MODEL_COLOURS[k] }} />
               {ml(k, L)}
-              {k === "current" && <span className="ms-1 text-xs text-gray-500">{L("(in the forecast now)", "(في التوقع الآن)")}</span>}
+              {k === (choice.used || "current") && <span className="ms-1 text-xs text-gray-500" data-testid="erpfc-models-used">{L("(in the forecast now)", "(في التوقع الآن)")}</span>}
               {k === choice.suggested && <span className="ms-1 text-xs px-1.5 rounded bg-emerald-100 text-emerald-800" data-testid="erpfc-models-suggested">{L("Suggested", "مقترح")}</span>}
             </Td>
             <Td right>{t1(choice.models[k].qty)}</Td>
             <Td right className="font-medium">{n0(choice.models[k].value)}</Td>
             <Td right>{errText(choice.errors?.[k])}</Td>
-            <Td>{canUse && k !== "current" && (
+            <Td>{canUse && k !== (choice.used || "current") && (
               <Btn kind="link" onClick={() => choose(k)} data-testid="erpfc-models-use">{L("Use this model", "استخدم هذا النموذج")}</Btn>
             )}</Td>
           </tr>
@@ -256,7 +257,7 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust }) {
       {pick && (
         <div className="border border-blue-200 rounded-md p-3 space-y-2" data-testid="erpfc-models-form">
           <div className="text-sm">{L("Use", "استخدام")} <b>{ml(pick, L)}</b> {L("for", "لـ")} {g.group}: {t1(choice.models[pick].qty)} {L("tons", "طن")} / {n0(choice.models[pick].value)} {L("SAR", "ريال")}
-            <span className="text-gray-600"> ({L("now", "الآن")} {n0(choice.models.current.value)})</span></div>
+            <span className="text-gray-600"> ({L("now", "الآن")} {n0(choice.models[choice.used || "current"].value)})</span></div>
           <label className="text-xs text-gray-600 flex flex-col gap-1">{L("Reason", "السبب")}
             <input className="px-2 py-1 text-sm border border-gray-300 rounded-md" value={reason} onChange={(e) => setReason(e.target.value)} data-testid="erpfc-models-reason" /></label>
           <p className="text-xs text-gray-500">{adjust.direct ? L("As a manager, this applies at once.", "بصفتك مديراً، يُطبَّق هذا فوراً.") : L("Your manager approves it.", "يعتمده مديرك.")}</p>

@@ -12,7 +12,7 @@ import { Section, Table, Td, SAR, pctText, monthLabel, Btn } from "../../../sett
 const n0 = (x) => SAR(x, 0);
 const pct = (x) => (x == null ? "—" : `± ${pctText(x, 0)}`);
 
-export default function AccuracyPanel({ acc, L, language, viewName }) {
+export default function AccuracyPanel({ acc, L, language, viewName, compare = null }) {
   const [open, setOpen] = useState(false);
   if (!acc) {
     return (
@@ -33,6 +33,12 @@ export default function AccuracyPanel({ acc, L, language, viewName }) {
         `${viewName}: كل شهر من آخر ${acc.months.length} شهراً مكتملاً يُتوقع من جديد من البيانات السابقة له، مقارنة بما فوتر.`)}
       right={<Btn kind="link" onClick={() => setOpen((o) => !o)} data-testid="erpfc-accuracy-toggle">{open ? L("Hide months", "إخفاء الأشهر") : L("Show months", "عرض الأشهر")}</Btn>}
       data-testid="erpfc-accuracy">
+      {compare && (
+        <p className="text-xs text-gray-600 border border-emerald-200 bg-emerald-50 rounded-md p-2" data-testid="erpfc-acc-suggested">
+          {L(`These figures test the simple model. The forecast now uses each customer × product group's suggested model. Tested on the whole company, ${monthLabel(compare.eval_from)} – ${monthLabel(compare.eval_to)} (models chosen on the months before): error on 3-month totals ${pct(compare.suggested_wape_3m)} with the suggested models against ${pct(compare.current_wape_3m)} with the simple model; total ${n0(compare.suggested_total)} and ${n0(compare.current_total)} against actual ${n0(compare.actual_total)}.`,
+            `هذه الأرقام تختبر النموذج البسيط. التوقع يستخدم الآن النموذج المقترح لكل عميل × مجموعة منتجات. اختبار على الشركة كلها، ${monthLabel(compare.eval_from)} – ${monthLabel(compare.eval_to)}: الخطأ على مجاميع 3 أشهر ${pct(compare.suggested_wape_3m)} بالنماذج المقترحة مقابل ${pct(compare.current_wape_3m)} بالنموذج البسيط؛ الإجمالي ${n0(compare.suggested_total)} و${n0(compare.current_total)} مقابل الفعلي ${n0(compare.actual_total)}.`)}
+        </p>
+      )}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {tiles.map(([id, k, v, sub]) => (
           <div key={id} className="border border-gray-200 rounded-md p-3 bg-white" data-testid={`erpfc-acc-${id}`}>

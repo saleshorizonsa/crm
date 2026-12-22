@@ -310,8 +310,8 @@ export default function ErpForecast({ companyId, companyName, canRun, canLock = 
               )}
               {S.model_compare && (
                 <p data-testid="fc-model-compare">
-                  {L(`Test, ${S.model_compare.eval_from} to ${S.model_compare.eval_to} (each line's model chosen on the ${S.model_compare.select_months} months before): company error by month ${pctText(S.model_compare.current_wape)} with every line on the current model, ${pctText(S.model_compare.suggested_wape)} with each line on its suggested model; by 3 months ${pctText(S.model_compare.current_wape_3m)} against ${pctText(S.model_compare.suggested_wape_3m)}. Actual ${n0(S.model_compare.actual_total)}, current ${n0(S.model_compare.current_total)}, suggested ${n0(S.model_compare.suggested_total)}.`,
-                    `اختبار من ${S.model_compare.eval_from} إلى ${S.model_compare.eval_to}: خطأ الشركة الشهري ${pctText(S.model_compare.current_wape)} بالنموذج الحالي، ${pctText(S.model_compare.suggested_wape)} بالنموذج المقترح لكل سطر؛ لكل 3 أشهر ${pctText(S.model_compare.current_wape_3m)} مقابل ${pctText(S.model_compare.suggested_wape_3m)}.`)}
+                  {L(`Test, ${S.model_compare.eval_from} to ${S.model_compare.eval_to} (each line's model chosen on the ${S.model_compare.select_months} months before): company error by month ${pctText(S.model_compare.current_wape)} with every line on the simple model, ${pctText(S.model_compare.suggested_wape)} with each line on its suggested model; by 3 months ${pctText(S.model_compare.current_wape_3m)} against ${pctText(S.model_compare.suggested_wape_3m)}. Actual ${n0(S.model_compare.actual_total)}, simple ${n0(S.model_compare.current_total)}, suggested ${n0(S.model_compare.suggested_total)}.`,
+                    `اختبار من ${S.model_compare.eval_from} إلى ${S.model_compare.eval_to}: خطأ الشركة الشهري ${pctText(S.model_compare.current_wape)} بالنموذج البسيط، ${pctText(S.model_compare.suggested_wape)} بالنموذج المقترح لكل سطر؛ لكل 3 أشهر ${pctText(S.model_compare.current_wape_3m)} مقابل ${pctText(S.model_compare.suggested_wape_3m)}.`)}
                 </p>
               )}
             </div>
