@@ -413,7 +413,23 @@ export async function customerForecast(companyId) {
     e.months.set(m, cur);
     e.total += Number(l.value) || 0; e.qty += Number(l.qty) || 0;
   });
-  return { byContact: out, locked: run.status === 'locked', runMonth: String(run.run_month).slice(0, 7), dataThrough: String(run.data_through).slice(0, 7) };
+  return { runId: run.id, byContact: out, locked: run.status === 'locked', runMonth: String(run.run_month).slice(0, 7), dataThrough: String(run.data_through).slice(0, 7) };
+}
+
+/**
+ * Why these customers have no line in the run (migrations/forecast_missing_reasons.sql):
+ * Map contact_id → { reason, lastMonth, otherName, otherOwner }. Degrades to an empty
+ * map when the function is not there yet, so Planning shows "—" as before.
+ */
+export async function forecastMissingReasons(runId, contactIds) {
+  const out = new Map();
+  if (!runId || !contactIds?.length) return out;
+  for (let i = 0; i < contactIds.length; i += 300) {
+    const { data, error } = await supabase.rpc('forecast_missing_reasons', { p_run: runId, p_contacts: contactIds.slice(i, i + 300) });
+    if (error) return out;
+    (data || []).forEach((r) => out.set(r.contact_id, { reason: r.reason, lastMonth: r.last_month, otherName: r.other_name, otherOwner: r.other_owner }));
+  }
+  return out;
 }
 
 /** Hook: customerForecast once Phase B is on; { loading, data } (data null = none). */
