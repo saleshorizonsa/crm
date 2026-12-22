@@ -13,7 +13,7 @@ import { listBatches, batchMonths, companyUsers } from "../../../services/erpSer
 import {
   pickRun, actualByMonth, actualWindow, monthRows, soFar, customerRows, companyError, addMonths,
   parseView, viewKey, inView, backtestFor, forecastByMonth, rangeWith, historyRows, historyByMonth,
-  chartPoints, groupRows, accuracyOf, tonsByGroupMonth,
+  chartPoints, groupRows, accuracyOf, tonsByGroupMonth, newCustomersFor, withNewCustomers,
 } from "../../../utils/erpForecastView";
 import { exportView, exportTons, boardPdf } from "../../../utils/erpForecastExport";
 import { Note, Section, Table, Td, SAR, pctText, monthLabel, dayLabel, Btn } from "../../settings/components/erp/ui";
@@ -218,8 +218,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   }, [detail, view, scoped]);
   const r = bt?.p80_abs_error == null ? null : Number(bt.p80_abs_error);
 
-  // Forecast months of the view, with the view's own likely range.
-  const fcMonths = useMemo(() => {
+  // Forecast months of the view, with the view's own likely range (existing customers).
+  const fcBase = useMemo(() => {
     if (!run) return [];
     if (view.level === "company" && !scoped && S.next12) {
       const qty = new Map(forecastByMonth(vLines, S.next12).map((m) => [m.month, m.qty]));
@@ -234,6 +234,9 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
     }
     return forecastByMonth(vLines, months12.map((m) => ({ month: m }))).map((m) => ({ ...m, ...rangeWith(m.value, r) }));
   }, [run, view, vLines, vModelLines, useAdjusted, S.next12, r, scoped, months12]);
+  // New customers line (22 Dec 2026): the run's estimate for the view, less named new business; added to the forecast.
+  const ncv = useMemo(() => newCustomersFor(S.new_customers, view, vLines, scoped), [S.new_customers, view, vLines, scoped]);
+  const fcMonths = useMemo(() => withNewCustomers(fcBase, ncv), [fcBase, ncv]);
 
   // Actual by month: company = batch month totals (all ERP sales); a division / salesman = its ERP lines.
   const vHistMonths = useMemo(() => (vHist ? historyByMonth(vHist) : null), [vHist]);
@@ -247,7 +250,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const rows = useMemo(() => {
     if (!run || !actual) return fcMonths.map((m) => ({ ...m, lastYear: null, actual: null, diff: null, diffPct: null, inRange: null }));
     const qty = new Map(fcMonths.map((m) => [m.month, m.qty]));
-    return monthRows(fcMonths, actual, run.data_through).map((x) => ({ ...x, qty: qty.get(x.month) || 0 }));
+    const nc = new Map(fcMonths.map((m) => [m.month, m.newCustomers]));
+    return monthRows(fcMonths, actual, run.data_through).map((x) => ({ ...x, qty: qty.get(x.month) || 0, newCustomers: nc.get(x.month) }));
   }, [run, fcMonths, actual]);
   const done = useMemo(() => soFar(rows), [rows]);
   const last12 = useMemo(() => (run && actual ? actualWindow(actual, through, 12) : null), [run, actual, through]);
@@ -277,7 +281,14 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const low = fcMonths.some((m) => m.low != null) ? fcMonths.reduce((a, m) => a + Math.max(0, Number(m.low) || 0), 0) : null;
   const high = fcMonths.some((m) => m.high != null) ? fcMonths.reduce((a, m) => a + (Number(m.high) || 0), 0) : null;
   const change = last12 && last12.months === 12 && last12.total ? (total - last12.total) / last12.total : null;
-  const divisions = levels.filter((e) => e.level === "division");
+  const divisions = levels.filter((e) => e.level === "division").map((e) => {
+    const n = view.level === "salesman" ? null
+      : newCustomersFor(S.new_customers, { level: "division", id: e.id }, vLines.filter((l) => (l.division_id || null) === (e.id || null)), scoped);
+    if (!n) return { ...e, newCustomers: 0 };
+    return { ...e, newCustomers: n.value, value: e.value + n.value, low: e.low == null ? null : e.low + n.low, high: e.high == null ? null : e.high + n.high };
+  });
+  const divNc = divisions.some((e) => e.newCustomers > 0);
+  const existingTotal = total - (ncv ? ncv.value : 0);
   const salesmen = levels.filter((e) => e.level === "salesman");
   const share = (v) => (total ? pctText(v / total, 0) : "—");
   const histWait = (view.level !== "company" || scoped) && !actual;
@@ -320,7 +331,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
     try {
       exportView({
         companyName, viewName, run, names,
-        tiles: { next12: total, low, high, tons: totalTons, last12: last12?.months === 12 ? last12.total : null, change, error: err },
+        tiles: { next12: total, low, high, tons: totalTons, last12: last12?.months === 12 ? last12.total : null, change, error: err,
+          existing: ncv ? existingTotal : null, newCustomers: ncv ? ncv.value : null },
         months: rows, groups, divisions, salesmen, accuracy: acc,
         customers: customers.map((c) => ({ ...c, statusText: statusText(c.status) })),
       }, exportBase);
@@ -352,8 +364,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
 
   const tiles = [
     ["next12", useAdjusted ? L("Next 12 months, SAR (adjusted)", "الأشهر الـ12 القادمة، ريال (معدّل)") : L("Next 12 months, SAR", "الأشهر الـ12 القادمة، ريال"), n0(total),
-      `${low == null ? L("No range for this view", "لا نطاق لهذا العرض") : `${L("Likely", "المرجّح")} ${n0(low)} – ${n0(high)}`}${useAdjusted && Math.abs(adjDelta) >= 0.5 ? ` · ${L("model", "النموذج")} ${n0(modelTotal)}` : ""}`],
-    ["tons", L("Next 12 months, tons", "الأشهر الـ12 القادمة، طن"), t0(totalTons), L("All product groups", "كل مجموعات المنتجات")],
+      `${low == null ? L("No range for this view", "لا نطاق لهذا العرض") : `${L("Likely", "المرجّح")} ${n0(low)} – ${n0(high)}`}${useAdjusted && Math.abs(adjDelta) >= 0.5 ? ` · ${L("model", "النموذج")} ${n0(modelTotal)}` : ""}${ncv ? ` · ${L("existing customers", "العملاء الحاليون")} ${n0(existingTotal)} + ${L("new customers", "عملاء جدد")} ${n0(ncv.value)}` : ""}`],
+    ["tons", L("Next 12 months, tons", "الأشهر الـ12 القادمة، طن"), t0(totalTons), ncv ? L("Existing customers, all product groups", "العملاء الحاليون، كل مجموعات المنتجات") : L("All product groups", "كل مجموعات المنتجات")],
     ["last12", L("Last 12 months, actual SAR", "آخر 12 شهراً، الفعلي ريال"), histWait ? "…" : last12 ? n0(last12.total) : "—",
       last12 && last12.months < 12 ? L(`${last12.months} of 12 months loaded`, `${last12.months} من 12 شهراً محمّلة`) : L("ERP sales, without VAT", "مبيعات ERP بدون ضريبة")],
     ["change", L("Change", "التغير"), change == null ? "—" : `${change >= 0 ? "+" : "−"}${pctText(Math.abs(change))}`, L("Next 12 vs last 12 months", "القادمة 12 مقابل الماضية 12")],
@@ -490,13 +502,14 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
           </Note>
         )}
         <Table testid="erpfc-months" head={[L("Month", "الشهر"), { label: L("Forecast", "التوقع"), right: true },
-          { label: L("Likely range", "النطاق المرجّح"), right: true }, { label: L("Tons", "طن"), right: true }, { label: L("Same month last year", "نفس الشهر العام الماضي"), right: true },
+          { label: L("Likely range", "النطاق المرجّح"), right: true }, ...(ncv ? [{ label: L("of which new customers", "منها عملاء جدد"), right: true }] : []), { label: L("Tons", "طن"), right: true }, { label: L("Same month last year", "نفس الشهر العام الماضي"), right: true },
           { label: L("Actual", "الفعلي"), right: true }, { label: L("Actual vs forecast", "الفعلي مقابل التوقع"), right: true }]}>
           {rows.map((x) => (
             <tr key={x.month} data-testid="erpfc-month-row">
               <Td>{monthLabel(x.month)}</Td>
               <Td right className="font-medium">{n0(x.value)}</Td>
               <Td right className="text-gray-500">{x.low == null ? "—" : `${n0(x.low)} – ${n0(x.high)}`}</Td>
+              {ncv && <Td right className="text-gray-600" data-testid="erpfc-month-new">{n0(x.newCustomers || 0)}</Td>}
               <Td right className="text-gray-600">{t0(x.qty)}</Td>
               <Td right className="text-gray-600">{x.lastYear == null ? "—" : n0(x.lastYear)}</Td>
               <Td right data-testid="erpfc-actual">{x.actual == null ? <span className="text-gray-400">{L("not uploaded", "لم يُرفع")}</span> : n0(x.actual)}</Td>
@@ -509,12 +522,24 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
             <Td>{L("Total", "الإجمالي")}</Td>
             <Td right>{n0(total)}</Td>
             <Td right className="text-gray-500 font-normal">{low == null ? "—" : `${n0(low)} – ${n0(high)}`}</Td>
+            {ncv && <Td right className="font-normal" data-testid="erpfc-month-new-total">{n0(ncv.value)}</Td>}
             <Td right className="font-normal">{t0(totalTons)}</Td>
             <Td right className="font-normal">{n0(rows.reduce((a, x) => a + (x.lastYear || 0), 0))}</Td>
             <Td right>{done ? n0(done.actual) : "—"}</Td>
             <Td right>{done ? `${done.diff >= 0 ? "+" : "−"}${n0(Math.abs(done.diff))}` : "—"}</Td>
           </tr>
         </Table>
+        {ncv && (
+          <p className="text-xs text-gray-500" data-testid="erpfc-new-note">
+            {L(`New customers: an estimate of what customers who have not bought yet will bring, the average of the last ${(S.new_customers.years || []).length} years (${(S.new_customers.years || []).map((y) => `${monthLabel(y.from)} – ${monthLabel(y.to)}: ${n0(y.value)}, ${y.customers} customers`).join("; ")})${view.level === "division" ? ", this division's share" : ""}.${ncv.named > 0.5 ? ` ${n0(ncv.named)} of it is already named as new business by salesmen, so the estimate adds ${n0(ncv.value)}.` : ""} It has no product group or tons.`,
+              `العملاء الجدد: تقدير لما سيجلبه عملاء لم يشتروا بعد، متوسط آخر ${(S.new_customers.years || []).length} سنوات${view.level === "division" ? "، حصة هذا القسم" : ""}.${ncv.named > 0.5 ? ` منها ${n0(ncv.named)} سمّاها المندوبون أعمالاً جديدة، فيضيف التقدير ${n0(ncv.value)}.` : ""} ليس له مجموعة منتجات ولا أطنان.`)}
+          </p>
+        )}
+        {!ncv && !scoped && view.level === "company" && !S.new_customers && (
+          <p className="text-xs text-gray-500" data-testid="erpfc-new-missing">
+            {L("This run was made before the new customers line. Run the forecast again to add it.", "أُنشئ هذا التشغيل قبل سطر العملاء الجدد. شغّل التوقع من جديد لإضافته.")}
+          </p>
+        )}
         {view.level === "company" && !scoped && S.ignored_codes ? (
           <p className="text-xs text-gray-500" data-testid="erpfc-ignored">
             {L(`Actual is all ERP sales. The forecast leaves out ${S.ignored_codes} ignored ERP customer codes (${n0(S.ignored_net_last12)} SAR in the last 12 months), so actual can be a little higher.`,
@@ -567,10 +592,10 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
       {/* Divisions and salesmen */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Section title={L("By division", "حسب القسم")} sub={L("Next 12 months.", "الأشهر الـ12 القادمة.")}>
-          <Table testid="erpfc-divisions" head={[L("Division", "القسم"), { label: L("SAR", "ريال"), right: true }, { label: L("Tons", "طن"), right: true }, { label: L("Share", "الحصة"), right: true }, { label: L("Likely range", "النطاق المرجّح"), right: true }]}>
+          <Table testid="erpfc-divisions" head={[L("Division", "القسم"), { label: L("SAR", "ريال"), right: true }, ...(divNc ? [{ label: L("of which new customers", "منها عملاء جدد"), right: true }] : []), { label: L("Tons", "طن"), right: true }, { label: L("Share", "الحصة"), right: true }, { label: L("Likely range", "النطاق المرجّح"), right: true }]}>
             {divisions.map((e) => (
               <tr key={e.id || "none"} data-testid="erpfc-division-row">
-                <Td>{divName(e.id)}</Td><Td right>{n0(e.value)}</Td><Td right>{t0(e.qty)}</Td><Td right>{share(e.value)}</Td>
+                <Td>{divName(e.id)}</Td><Td right>{n0(e.value)}</Td>{divNc && <Td right className="text-gray-600" data-testid="erpfc-division-new">{n0(e.newCustomers)}</Td>}<Td right>{t0(e.qty)}</Td><Td right>{share(e.value)}</Td>
                 <Td right className="text-gray-500">{e.low == null ? "—" : `${n0(e.low)} – ${n0(e.high)}`}</Td>
               </tr>
             ))}
@@ -676,8 +701,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
             </div>
             {acc && (
               <div className="text-xs text-gray-600">
-                {L(`Accuracy, tested on the last ${acc.months.length} months: typical monthly error ±${pctText(acc.monthly || 0, 0)}, 3-month ±${pctText(acc.quarterly || 0, 0)}, 12-month total ±${pctText(acc.year || 0, 0)}. ERP sales only, without VAT; new customers are not forecast.`,
-                  `الدقة، مُختبرة على آخر ${acc.months.length} شهراً: الخطأ الشهري المعتاد ±${pctText(acc.monthly || 0, 0)}، لكل 3 أشهر ±${pctText(acc.quarterly || 0, 0)}، إجمالي 12 شهراً ±${pctText(acc.year || 0, 0)}. مبيعات ERP فقط، بدون ضريبة؛ العملاء الجدد غير متوقعين.`)}
+                {L(`Accuracy, tested on the last ${acc.months.length} months: typical monthly error ±${pctText(acc.monthly || 0, 0)}, 3-month ±${pctText(acc.quarterly || 0, 0)}, 12-month total ±${pctText(acc.year || 0, 0)}. ERP sales only, without VAT. The test covers existing customers; the new customers line is an estimate on top.`,
+                  `الدقة، مُختبرة على آخر ${acc.months.length} شهراً: الخطأ الشهري المعتاد ±${pctText(acc.monthly || 0, 0)}، لكل 3 أشهر ±${pctText(acc.quarterly || 0, 0)}، إجمالي 12 شهراً ±${pctText(acc.year || 0, 0)}. مبيعات ERP فقط، بدون ضريبة. الاختبار يخص العملاء الحاليين؛ سطر العملاء الجدد تقدير يُضاف فوقه.`)}
               </div>
             )}
           </div>

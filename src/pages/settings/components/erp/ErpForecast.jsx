@@ -172,6 +172,10 @@ export default function ErpForecast({ companyId, companyName, canRun, canLock = 
         { Item: "Model", Value: run.summary?.model_rev ? `${run.model} rev ${run.summary.model_rev}` : `${run.model} (before the 51b fixes)` },
         { Item: "Next 12 months quantity", Value: Math.round(S.total_qty || 0) },
         { Item: "Next 12 months value (SAR)", Value: Math.round(S.total_value || 0) },
+        ...(S.new_customers ? [
+          { Item: "New customers estimate (SAR)", Value: Math.round(S.new_customers.value || 0) },
+          { Item: "Next 12 months with new customers (SAR)", Value: Math.round((S.total_value || 0) + (S.new_customers.value || 0)) },
+        ] : []),
         { Item: "Share of value from ERP fallback prices", Value: pctText(S.fallback_share) },
         ...Object.entries(S.status_counts || {}).map(([k, v]) => ({ Item: `Customers ${st(k)}`, Value: v })),
         { Item: "Not matched customers", Value: S.not_matched?.customers ?? 0 },
@@ -274,7 +278,11 @@ export default function ErpForecast({ companyId, companyName, canRun, canLock = 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="fc-tiles">
             {[
               [L("Next 12 months, quantity", "الأشهر الـ12 القادمة، الكمية"), n0(S.total_qty)],
-              [L("Next 12 months, SAR", "الأشهر الـ12 القادمة، ريال"), n0(S.total_value)],
+              [L("Next 12 months, SAR (existing customers)", "الأشهر الـ12 القادمة، ريال (العملاء الحاليون)"), n0(S.total_value)],
+              ...(S.new_customers ? [
+                [L("New customers (estimate, 3-year average)", "عملاء جدد (تقدير، متوسط 3 سنوات)"), `${n0(S.new_customers.value)}`],
+                [L("Next 12 months, SAR, with new customers", "الأشهر الـ12 القادمة، ريال، مع العملاء الجدد"), n0((Number(S.total_value) || 0) + (Number(S.new_customers.value) || 0))],
+              ] : []),
               [L("Value from ERP fallback prices", "القيمة من أسعار ERP البديلة"), pctText(S.fallback_share)],
               [L("Not matched", "غير مطابق"), `${S.not_matched?.customers ?? 0} · ${n0(S.not_matched?.value)}`],
             ].map(([k, v]) => (

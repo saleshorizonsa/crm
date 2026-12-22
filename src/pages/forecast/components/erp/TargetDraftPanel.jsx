@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Btn, Note, Section, Table, Td, SAR, monthLabel, dayLabel } from "../../../settings/components/erp/ui";
 import { lockedForecastLines, targetsOfYear, createTargets } from "../../../../services/forecastSimpleService";
 import {
-  draftYearOf, forecastByPerson, managerAllocations, teamTargets, existingKeys, heldByManager, yearMonths, monthBounds,
+  draftYearOf, forecastByPerson, managerAllocations, newCustomersByDivision, teamTargets, existingKeys, heldByManager, yearMonths, monthBounds,
 } from "../../../../utils/targetDraft";
 
 /**
@@ -46,8 +46,11 @@ export default function TargetDraftPanel({ companyId, me, users, divName, userNa
   const exist = useMemo(() => existingKeys(state.targets || [], state.year), [state.targets, state.year]);
   const divisions = useMemo(() => [...new Set((draft?.people || []).map((p) => p.division_id))], [draft]);
 
-  // Step 1 (director): yearly amount per manager × division.
-  const alloc = useMemo(() => (draft ? managerAllocations(draft.people, growth) : []), [draft, growth]);
+  // Step 1 (director): yearly amount per manager × division, with the division's new customers line.
+  const ncByDiv = useMemo(() => (state.run ? newCustomersByDivision(state.run.summary?.new_customers, state.lines) : {}), [state.run, state.lines]);
+  const alloc = useMemo(() => (draft ? managerAllocations(draft.people, growth, ncByDiv) : []), [draft, growth, ncByDiv]);
+  const unplaced = alloc.unplaced || [];
+  const hasNc = alloc.some((a) => a.newCustomers > 0);
   // Step 2 (manager): his team's monthly targets.
   const held = useMemo(() => (isManager && state.targets ? heldByManager(state.targets, me.id, state.year) : {}), [isManager, state.targets, me?.id, state.year]);
   const team = useMemo(() => (draft && isManager ? draft.people.filter((p) => p.manager_id === me.id) : []), [draft, isManager, me?.id]);
@@ -93,7 +96,7 @@ export default function TargetDraftPanel({ companyId, me, users, divName, userNa
       await createTargets(rows.map((a) => ({
         assigned_by: me.id, assigned_to: a.manager_id, company_id: companyId, target_amount: a.amount, currency: "SAR",
         period_type: "yearly", period_start: `${state.year}-01-01`, period_end: `${state.year}-12-31`, status: "active",
-        target_type: "total_value", division_id: a.division_id, notes: `${note}, growth ${a.growth}%`,
+        target_type: "total_value", division_id: a.division_id, notes: `${note}${a.newCustomers ? `, new customers ${a.newCustomers}` : ""}, growth ${a.growth}%`,
       })));
       setMsg({ tone: "ok", text: L(`${rows.length} targets created. Each manager can now set his team's monthly targets here.`, `أُنشئ ${rows.length} هدفاً. يمكن لكل مدير الآن تحديد أهداف فريقه الشهرية هنا.`) });
       await load();
@@ -128,7 +131,7 @@ export default function TargetDraftPanel({ companyId, me, users, divName, userNa
     return (
       <Section title={title} sub={sub} data-testid="erpfc-draft">
         <div className="space-y-4">
-          <p className="text-sm text-gray-600">{L("Step 1 of 2: each manager gets a yearly amount per division: his team's forecast plus the growth you set. Step 2: each manager turns it into monthly targets for his team, here on his Forecast page.", "الخطوة 1 من 2: يحصل كل مدير على مبلغ سنوي لكل قسم: توقع فريقه زائد النمو الذي تحدده. الخطوة 2: يحوّله كل مدير إلى أهداف شهرية لفريقه من صفحة التوقع.")}</p>
+          <p className="text-sm text-gray-600">{L("Step 1 of 2: each manager gets a yearly amount per division: his team's forecast, plus his share of that division's new customers estimate, plus the growth you set. Step 2: each manager turns it into monthly targets for his team, here on his Forecast page.", "الخطوة 1 من 2: يحصل كل مدير على مبلغ سنوي لكل قسم: توقع فريقه، زائد حصته من تقدير العملاء الجدد للقسم، زائد النمو الذي تحدده. الخطوة 2: يحوّله كل مدير إلى أهداف شهرية لفريقه من صفحة التوقع.")}</p>
           <div className="flex flex-wrap gap-3" data-testid="erpfc-draft-growth">
             {divisions.map((d) => (
               <label key={d} className="flex items-center gap-2 text-sm">
@@ -140,22 +143,36 @@ export default function TargetDraftPanel({ companyId, me, users, divName, userNa
               </label>
             ))}
           </div>
-          <Table testid="erpfc-draft-alloc" head={[L("Manager", "المدير"), L("Division", "القسم"), { label: L("Forecast", "التوقع"), right: true }, { label: L("Growth", "النمو"), right: true }, { label: L(`${state.year} target`, `هدف ${state.year}`), right: true }, L("Status", "الحالة")]}>
+          <Table testid="erpfc-draft-alloc" head={[L("Manager", "المدير"), L("Division", "القسم"), { label: L("Forecast", "التوقع"), right: true }, ...(hasNc ? [{ label: L("New customers", "عملاء جدد"), right: true }] : []), { label: L("Growth", "النمو"), right: true }, { label: L(`${state.year} target`, `هدف ${state.year}`), right: true }, L("Status", "الحالة")]}>
             {alloc.map((a) => {
               const done = exist.yearly.has(K(a.manager_id, a.division_id));
               return (
                 <tr key={K(a.manager_id, a.division_id)} data-testid="erpfc-draft-alloc-row">
                   <Td>{userName(a.manager_id)}</Td><Td>{divName(a.division_id)}</Td><Td right>{n0(a.forecast)}</Td>
+                  {hasNc && <Td right data-testid="erpfc-draft-alloc-new">{a.newCustomers ? n0(a.newCustomers) : "—"}</Td>}
                   <Td right>{a.growth}%</Td><Td right className="font-medium">{n0(a.amount)}</Td>
                   <Td className={done ? "text-emerald-700" : "text-gray-500"}>{done ? L("Already has a target", "له هدف بالفعل") : L("Will be created", "سيُنشأ")}</Td>
                 </tr>
               );
             })}
             <tr className="border-t border-gray-300 font-medium">
-              <Td>{L("Total", "الإجمالي")}</Td><Td /><Td right>{n0(alloc.reduce((s, a) => s + a.forecast, 0))}</Td><Td />
+              <Td>{L("Total", "الإجمالي")}</Td><Td /><Td right>{n0(alloc.reduce((s, a) => s + a.forecast, 0))}</Td>
+              {hasNc && <Td right>{n0(alloc.reduce((s, a) => s + a.newCustomers, 0))}</Td>}<Td />
               <Td right data-testid="erpfc-draft-alloc-total">{n0(alloc.reduce((s, a) => s + a.amount, 0))}</Td><Td />
             </tr>
           </Table>
+          {hasNc && (
+            <p className="text-xs text-gray-500" data-testid="erpfc-draft-new-note">
+              {L("New customers: the forecast's estimate of what customers who have not bought yet will bring (average of the last 3 years), less the new business salesmen have already named. Each division's part is shared among its managers by their team's forecast.",
+                "العملاء الجدد: تقدير التوقع لما سيجلبه عملاء لم يشتروا بعد (متوسط آخر 3 سنوات)، مطروحاً منه الأعمال الجديدة التي سمّاها المندوبون. يُوزّع جزء كل قسم على مديريه حسب توقع فرقهم.")}
+            </p>
+          )}
+          {unplaced.length > 0 && (
+            <Note tone="warn" data-testid="erpfc-draft-new-unplaced">
+              {L("New customers estimate with no manager to give it to: ", "تقدير عملاء جدد بلا مدير يُمنح له: ")}
+              {unplaced.map((u) => `${divName(u.division_id)} ${n0(u.amount)}`).join("; ")}.
+            </Note>
+          )}
           {toAssignBox}
           {msg && <Note tone={msg.tone} data-testid="erpfc-draft-msg">{msg.text}</Note>}
           {isDirector ? (
