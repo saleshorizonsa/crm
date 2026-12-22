@@ -83,7 +83,8 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
                       </div>
                     </div>
                   )}
-                  {mine && a.status === "pending" && !locked && (
+                  {/* a waiting change, or a manager's own change that applied at once (Phase C rule in forecast_adjustments_guard) */}
+                  {mine && !locked && (a.status === "pending" || (a.status === "approved" && a.decided_by && a.decided_by === a.proposed_by)) && (
                     <Btn kind="link" className="text-red-700" disabled={!!busy} onClick={() => act(a.id, () => withdrawAdjustment(a.id))} data-testid="erpfc-adj-withdraw">{L("Withdraw", "سحب")}</Btn>
                   )}
                 </Td>
