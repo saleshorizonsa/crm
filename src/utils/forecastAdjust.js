@@ -49,19 +49,26 @@ function spread(total, weights, d) {
 }
 
 /**
- * A 'change' adjustment from what the user typed: unit 'qty' (tons) or 'value' (SAR),
- * and the new 12-month total. Returns { new_qty, new_value, months, model_qty, model_value }
+ * A 'change' adjustment from what the user typed: unit 'qty' (tons) or 'value' (SAR) and the new
+ * 12-month total, or unit 'pct' and a change in percent (+10 / −20) applied to tons and SAR alike. Returns { new_qty, new_value, months, model_qty, model_value }
  * or { error } when the other unit cannot be priced (no model figure) and was not given.
  */
 export function planChange(model, unit, amount, other = null) {
   const mq = model.reduce((a, x) => a + x.qty, 0);
   const mv = model.reduce((a, x) => a + x.value, 0);
-  const a = Math.max(0, num(amount));
   let q; let v;
-  if (unit === 'qty') {
+  if (unit === 'pct') {
+    const p = Number(String(amount ?? '').replace(/[−–]/g, '-').trim());
+    if (String(amount ?? '').trim() === '' || !Number.isFinite(p) || p < -100) return { error: 'pct' };
+    if (!(mq > 0 || mv > 0)) return { error: 'no_model' };
+    q = Math.max(0, mq * (1 + p / 100));
+    v = Math.max(0, mv * (1 + p / 100));
+  } else if (unit === 'qty') {
+    const a = Math.max(0, num(amount));
     q = a;
     v = other != null && other !== '' ? Math.max(0, num(other)) : (mq > 0 ? a * (mv / mq) : null);
   } else {
+    const a = Math.max(0, num(amount));
     v = a;
     q = other != null && other !== '' ? Math.max(0, num(other)) : (mv > 0 ? a * (mq / mv) : null);
   }
