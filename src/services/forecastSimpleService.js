@@ -192,10 +192,13 @@ export async function runForPage(runId) {
  * `fromMonth` ("yyyy-MM-01") on — forecast_source_months, the run's own source —
  * read in parallel pages once the first page gives the count.
  */
-export async function historyForPage(companyId, fromMonth) {
-  const call = (from, count) => supabase.rpc('forecast_source_months', { p_company: companyId }, count ? { count: 'exact' } : undefined)
-    .gte('month', fromMonth).order('month').order('customer_code').order('product_group').order('material_code').order('unit')
+export async function historyForPage(companyId, fromMonth, beforeMonth = null) {
+  const call = (from, count) => {
+    let q = supabase.rpc('forecast_source_months', { p_company: companyId }, count ? { count: 'exact' } : undefined).gte('month', fromMonth);
+    if (beforeMonth) q = q.lt('month', beforeMonth);
+    return q.order('month').order('customer_code').order('product_group').order('material_code').order('unit')
     .range(from, from + PAGE - 1);
+  };
   const first = await call(0, true);
   if (first.error) fail(first.error);
   const total = first.count ?? (first.data || []).length;
@@ -328,10 +331,13 @@ export async function runsForMe(companyId) {
 }
 
 /** ERP history of the caller's customers (all for admin / director / head), like historyForPage, with owner_id. */
-export async function historyForMe(companyId, fromMonth) {
-  const call = (from, count) => supabase.rpc('forecast_history_for_me', { p_company: companyId, p_from: fromMonth }, count ? { count: 'exact' } : undefined)
-    .order('month').order('customer_code').order('product_group').order('material_code').order('unit')
+export async function historyForMe(companyId, fromMonth, beforeMonth = null) {
+  const call = (from, count) => {
+    let q = supabase.rpc('forecast_history_for_me', { p_company: companyId, p_from: fromMonth }, count ? { count: 'exact' } : undefined);
+    if (beforeMonth) q = q.lt('month', beforeMonth);
+    return q.order('month').order('customer_code').order('product_group').order('material_code').order('unit')
     .range(from, from + PAGE - 1);
+  };
   const first = await call(0, true);
   if (first.error) fail(first.error);
   const total = first.count ?? (first.data || []).length;

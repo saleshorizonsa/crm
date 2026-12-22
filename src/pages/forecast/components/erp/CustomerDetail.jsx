@@ -9,17 +9,17 @@ import { modelMonths, planChange } from "../../../../utils/forecastAdjust";
 
 /**
  * FORECAST PAGE (Phase A, 21 Dec 2026): one customer opened from the customer
- * table — its last 24 months of ERP sales and its 12-month forecast, by product
+ * table — its last 36 months of ERP sales (24 until the older year is read) and its 12-month forecast, by product
  * group, in SAR and tons, and (admin, director, head) Confirm lost / Undo.
  */
 const n0 = (x) => SAR(x, 0);
 const t1 = (x) => SAR(x, 1);
 
-export default function CustomerDetail({ customer, lines, hist, dataThrough, L, statusText, canRun, lost, onLostChanged, adjust }) {
+export default function CustomerDetail({ customer, lines, hist, dataThrough, L, statusText, canRun, lost, onLostChanged, adjust, back = 24 }) {
   const [unit, setUnit] = useState("value");
   const [editing, setEditing] = useState(null);
-  const d = useMemo(() => customerDetail(customer.key, lines, hist || [], dataThrough), [customer.key, lines, hist, dataThrough]);
-  const points = useMemo(() => chartPoints(d.actual, d.forecast, dataThrough, 24), [d, dataThrough]);
+  const d = useMemo(() => customerDetail(customer.key, lines, hist || [], dataThrough, back), [customer.key, lines, hist, dataThrough, back]);
+  const points = useMemo(() => chartPoints(d.actual, d.forecast, dataThrough, back), [d, dataThrough, back]);
   const months = useMemo(() => Array.from({ length: 12 }, (_, i) => addMonths(String(dataThrough).slice(0, 7), i + 1)), [dataThrough]);
   const pick = (x) => (unit === "value" ? n0(x?.value || 0) : t1(x?.qty || 0));
   const tot = d.groups.reduce((a, g) => ({ value: a.value + g.value, qty: a.qty + g.qty, lastValue: a.lastValue + g.lastValue, lastQty: a.lastQty + g.lastQty }), { value: 0, qty: 0, lastValue: 0, lastQty: 0 });
@@ -77,7 +77,7 @@ export default function CustomerDetail({ customer, lines, hist, dataThrough, L, 
           {adjust && <Td />}
         </tr>
       </Table>
-      <ModelPanel customer={customer} groups={d.groups} lines={lines} months={months} dataThrough={dataThrough} L={L} adjust={adjust} />
+      <ModelPanel customer={customer} groups={d.groups} lines={lines} months={months} dataThrough={dataThrough} L={L} adjust={adjust} back={back} />
       {adjust && editing && (
         <AdjustForm key={editing} group={editing} model={modelMonths(lines, customer.key, editing, months)} L={L}
           direct={!!adjust.direct && !!modelChoices(lines, customer.key, editing, months)}
@@ -153,13 +153,13 @@ function AdjustForm({ group, model, L, onSave, onCancel, direct = false }) {
 /**
  * PHASE C (22 Dec 2026): each product group of the customer with its buying pattern, every
  * model's next 12 months and error (on 3-month totals, last 12 months), the suggested one marked,
- * a chart of the last 24 months and the models, and "Use this model". A salesman's choice waits
+ * a chart of the last 36 months and the models, and "Use this model". A salesman's choice waits
  * for his manager; a manager's (or higher) applies at once. Shown only for runs with Phase C data.
  */
 const MODEL_COLOURS = { current: "#2563eb", runrate: "#16a34a", croston: "#d97706", lastyear: "#9333ea" };
 const ml = (k, L) => L(LINE_MODEL_LABELS[k].en, LINE_MODEL_LABELS[k].ar);
 
-function ModelPanel({ customer, groups, lines, months, dataThrough, L, adjust }) {
+function ModelPanel({ customer, groups, lines, months, dataThrough, L, adjust, back = 24 }) {
   const choices = useMemo(() => groups.map((g) => ({ group: g, choice: modelChoices(lines, customer.key, g.group, months) })).filter((x) => x.choice),
     [groups, lines, customer.key, months]);
   const [open, setOpen] = useState(choices[0]?.group.group || null);
@@ -178,18 +178,18 @@ function ModelPanel({ customer, groups, lines, months, dataThrough, L, adjust })
           ))}
         </div>
       </div>
-      <ModelGroup key={cur.group.group} customer={customer} g={cur.group} choice={cur.choice} dataThrough={dataThrough} L={L} adjust={adjust} />
+      <ModelGroup key={cur.group.group} customer={customer} g={cur.group} choice={cur.choice} dataThrough={dataThrough} L={L} adjust={adjust} back={back} />
     </div>
   );
 }
 
-function ModelGroup({ customer, g, choice, dataThrough, L, adjust }) {
+function ModelGroup({ customer, g, choice, dataThrough, L, adjust, back = 24 }) {
   const [pick, setPick] = useState(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const actual = useMemo(() => new Map([...g.past.entries()].map(([m, v]) => [m, v.value])), [g]);
-  const points = useMemo(() => modelChartPoints(actual, choice, dataThrough, 24), [actual, choice, dataThrough]);
+  const points = useMemo(() => modelChartPoints(actual, choice, dataThrough, back), [actual, choice, dataThrough, back]);
   const open = adjust?.byGroup?.get(g.group);
   const canUse = adjust && !adjust.locked && !open && g.status;
   const errText = (e) => (e == null ? "—" : `± ${pctText(e, 0)}`);

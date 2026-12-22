@@ -227,7 +227,8 @@ export function chartPoints(actual, forecast, dataThrough, back = 24) {
   const pts = [];
   for (let i = back - 1; i >= 0; i -= 1) {
     const k = addMonths(last, -i);
-    pts.push({ month: k, actual: actual.has(k) ? actual.get(k) : null, forecast: null, range: null });
+    // a month with no sales up to the data end is 0, not a gap (22 Dec 2026); nothing at all while history loads
+    pts.push({ month: k, actual: actual.has(k) ? actual.get(k) : (actual.size ? 0 : null), forecast: null, range: null });
   }
   // join the two lines at the last actual month
   if (pts.length && pts[pts.length - 1].actual != null) pts[pts.length - 1].forecast = pts[pts.length - 1].actual;
