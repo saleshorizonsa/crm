@@ -1,5 +1,5 @@
 -- FORECAST PHASE C — a model per customer × product group (22 Dec 2026).
--- NOT APPLIED. Apply only on the user's explicit yes.
+-- APPLIED 22 Dec 2026 (user: "Yes, apply it"); checked live: 5 columns, guard and notify replaced.
 --
 -- 1. forecast_lines: four nullable columns filled by every run made after this:
 --      pattern          'fixed' | 'regular' | 'intermittent' | 'lumpy' | 'new' | 'none'
