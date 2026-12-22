@@ -17,15 +17,38 @@ import { monthKeyOf, monthBoundsOf } from 'utils/planMonths';
 import { fetchPlannedByOthers, isPlanBlocked } from 'utils/plannedMarker';
 import { useDuplicateGuard } from 'components/planDuplicates/DuplicateGuard';
 import { withDuplicateReason } from 'utils/planDuplicates';
-import { useCustomerForecast } from 'services/forecastSimpleService';
+import { useCustomerForecast, forecastMissingReasons } from 'services/forecastSimpleService';
 
 // Forecast beside the plan (21 Dec 2026): this month's figure of the official ERP
 // forecast (latest locked run, else the latest preview, with its approved
 // adjustments) and its 12-month total. Shown once forecast Phase B is on; each
 // user sees the customers the forecast rules let him read.
 const sar0 = (x) => Math.round(Number(x) || 0).toLocaleString('en-US');
-function ForecastCell({ fc, month }) {
-  if (!fc) return <span className="text-xs text-muted-foreground">—</span>;
+const monthLabel = (d) => (d ? new Date(`${String(d).slice(0, 7)}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '');
+// Why there is no forecast (22 Dec 2026): a short line instead of a bare dash.
+function whyNoForecast(w) {
+  if (!w) return null;
+  switch (w.reason) {
+    case 'no_sales': return { text: 'No ERP sales yet', title: 'This customer has no sales in the ERP data, so the forecast has nothing to work from. Plan it yourself.' };
+    case 'lapsed': return { text: `No sales since ${monthLabel(w.lastMonth)}`, title: 'No ERP sales in the 24 months the forecast uses.' };
+    case 'ignored': return { text: 'Ignored in ERP matching', title: 'Its ERP sales are set to ignore in Settings → ERP data → Match customers.' };
+    case 'excluded': return { text: 'Left out of the forecast', title: 'It has recent ERP sales but no forecast line, for example marked lost on the Forecast page.' };
+    case 'elsewhere': return {
+      text: `Forecast is on "${w.otherName}"${w.otherOwner ? ` (${w.otherOwner})` : ''}`,
+      title: 'This customer has no ERP sales, and a customer with the same name has the forecast: most likely a duplicate. Merge or remove one of them.',
+    };
+    default: return null;
+  }
+}
+function ForecastCell({ fc, month, why }) {
+  if (!fc) {
+    const w = whyNoForecast(why);
+    if (!w) return <span className="text-xs text-muted-foreground">—</span>;
+    return (
+      <span className={`block text-[11px] leading-tight max-w-[11rem] ml-auto ${why.reason === 'elsewhere' ? 'text-amber-700' : 'text-muted-foreground'}`}
+        title={w.title} data-testid="plan-forecast-why" data-reason={why.reason}>{w.text}</span>
+    );
+  }
   const m = fc.months.get(month);
   return (
     <div className="leading-tight" data-testid="plan-forecast">
@@ -89,11 +112,20 @@ export default function CustomerMaster({
   const { data: forecast } = useCustomerForecast(adminCompany?.id);
   const forecastMonth = monthKeyOf(new Date()).slice(0, 7);
   const showForecast = !!forecast && forecast.byContact.size > 0;
+  // Reasons for the customers on this list that have no forecast line.
+  const [forecastWhy, setForecastWhy] = useState(() => new Map());
   // Who may drill into another salesman's book. A plain salesman never sees the
   // selector (only their own data).
   const canDrillDown = ['director', 'admin', 'manager', 'supervisor', 'head'].includes(role);
 
   const [customers, setCustomers] = useState([]);
+  useEffect(() => {
+    if (!showForecast) { setForecastWhy(new Map()); return undefined; }
+    const ids = customers.map((c) => c.id).filter((id) => id && !forecast.byContact.has(id));
+    let alive = true;
+    forecastMissingReasons(forecast.runId, ids).then((m) => { if (alive) setForecastWhy(m); }).catch(() => {});
+    return () => { alive = false; };
+  }, [showForecast, forecast, customers]);
   const [allCustomers, setAllCustomers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -1007,7 +1039,7 @@ export default function CustomerMaster({
 
                         {showForecast && (
                           <td className="px-4 py-3 text-right">
-                            <ForecastCell fc={forecast.byContact.get(c.id)} month={forecastMonth} />
+                            <ForecastCell fc={forecast.byContact.get(c.id)} month={forecastMonth} why={forecastWhy.get(c.id)} />
                           </td>
                         )}
 
