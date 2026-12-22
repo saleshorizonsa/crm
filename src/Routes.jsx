@@ -29,7 +29,7 @@ import SalesPipeline from "./pages/sales-pipeline";
 import ContactManagement from "./pages/contact-management";
 import LeadManagement from "./pages/lead-management";
 import TaskManagement from "./pages/task-management";
-import UserManagement from "./pages/user-management";
+import { useAuth } from "./contexts/AuthContext";
 import Settings from "./pages/settings";
 import AccountSettings from "./pages/AccountSettings";
 import AdminDashboard from "./pages/admin-dashboard";
@@ -70,6 +70,20 @@ const PageErrorBoundary = ({ children }) => {
     </ErrorBoundary>
   );
 };
+
+// Who manages users, and where (see the /user-management route below).
+const USER_ADMIN_ROLES = ["admin", "director", "head"];
+function UserManagementMoved() {
+  const { userProfile } = useAuth();
+  const admin = userProfile?.role === "admin";
+  return (
+    <Navigate
+      to={admin ? "/admin-dashboard" : "/company-dashboard"}
+      replace
+      state={{ notice: admin ? "Users are managed here, on the Admin dashboard." : "Users are managed on the Dashboard, under User Management." }}
+    />
+  );
+}
 
 const Routes = () => {
   return (
@@ -159,8 +173,16 @@ const Routes = () => {
                 <Route
                   path="/user-management"
                   element={
-                    <ProtectedRoute>
-                      <UserManagement />
+                    // RETIRED (22 Dec 2026, G11): the old page offered roles that no
+                    // longer exist, created users from the browser (always failed) and
+                    // had no role guard. Users are managed on the Admin dashboard
+                    // (admin) and Dashboard → User Management (director, head); an old
+                    // link lands there with a one-line notice, anyone else is turned away.
+                    <ProtectedRoute
+                      allowedRoles={USER_ADMIN_ROLES}
+                      denyNotice="This page is not enabled for your account."
+                    >
+                      <UserManagementMoved />
                     </ProtectedRoute>
                   }
                 />
