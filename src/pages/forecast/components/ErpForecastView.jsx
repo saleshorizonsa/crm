@@ -574,7 +574,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
       </Section>
 
       {/* Accuracy */}
-      <AccuracyPanel acc={acc} L={L} language={language} viewName={viewName} />
+      <AccuracyPanel acc={acc} L={L} language={language} viewName={viewName} compare={S.used_model === "suggested" ? S.model_compare : null} />
 
       {/* Phase B: adjustments and the monthly cycle */}
       {phaseB && (

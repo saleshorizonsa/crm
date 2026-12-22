@@ -412,13 +412,17 @@ export function modelChoices(lines, key, group, months) {
     const ms = (months || []).map((m) => {
       const l = by.get(m);
       if (!l) return { month: m, qty: 0, value: 0 };
-      if (k === 'current') return { month: m, qty: num(l.qty), value: num(l.value) };
+      // Runs from 22 Dec 2026 keep every model in alt (the line itself is its suggested model);
+      // older Phase C runs keep the simple model in qty/value and only the others in alt.
+      if (k === 'current' && !(l.alt && l.alt.current)) return { month: m, qty: num(l.qty), value: num(l.value) };
       const a = l.alt && l.alt[k];
       return { month: m, qty: num(a?.qty), value: num(a?.value) };
     });
     models[k] = { months: ms, qty: ms.reduce((s, x) => s + x.qty, 0), value: ms.reduce((s, x) => s + x.value, 0) };
   });
-  return { pattern: withC.pattern || null, suggested: withC.suggested_model || 'current', errors: withC.model_errors || {}, models };
+  const suggested = withC.suggested_model || 'current';
+  const used = withC.alt && withC.alt.current ? suggested : 'current';
+  return { pattern: withC.pattern || null, suggested, used, errors: withC.model_errors || {}, models };
 }
 
 /**
@@ -427,7 +431,7 @@ export function modelChoices(lines, key, group, months) {
  */
 export function modelPlan(choice, model) {
   if (!choice || !choice.models[model]) return null;
-  const cur = choice.models.current;
+  const cur = choice.models[choice.used || 'current'];
   const m = choice.models[model];
   return {
     model_qty: cur.qty, model_value: cur.value,

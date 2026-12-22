@@ -46,7 +46,7 @@ export const NEW_CUSTOMER_YEARS = 3;     // the new customers line: average of t
 // ── Phase C (22 Dec 2026): a model per customer × product group ──
 export const LINE_MODELS = ['current', 'runrate', 'croston', 'lastyear'];
 export const LINE_MODEL_LABELS = {
-  current: { en: 'Current model', ar: 'النموذج الحالي' },
+  current: { en: 'Simple model', ar: 'النموذج البسيط' },
   runrate: { en: 'Run-rate', ar: 'معدل الشراء' },
   croston: { en: 'Croston (intermittent)', ar: 'كروستون (متقطع)' },
   lastyear: { en: 'Same month last year', ar: 'نفس الشهر العام الماضي' },
@@ -126,6 +126,12 @@ function lineModelQty(m, s, t, c) {
 
 export const LINE_ERROR_BLOCK = 3;
 /**
+ * 22 Dec 2026 (user: "Yes, use Suggested"): each line's official figure is its suggested model.
+ * In the honest test (models chosen on Dec 2025–May 2026, measured Jun–Nov 2026) the 3-month company
+ * error fell from 20% to 4% and the 6-month total from 20% too low to 2.5% too high.
+ */
+export const USE_SUGGESTED = true;
+/**
  * Error of one model on a line's back-test months [{ i, actual, [model]: value }], measured on
  * 3-MONTH TOTALS (blocks counted back from the last month): Σ|actual − forecast| ÷ Σ actual.
  * Month by month, a model that spreads an intermittent customer's order evenly (Croston) always
@@ -197,6 +203,7 @@ export function compareSuggested(perLine, selectMonths = 6) {
 }
 
 export const METHOD_NOTES = [
+  'Each customer × product group line uses its suggested model (the one with the smallest error on its last 12 months, on 3-month totals): the simple model, run-rate, Croston or same month last year. The accuracy and likely ranges are still measured on the simple model; the test of the suggested models is shown beside them.',
   'Quantities of different units inside one product group are added as they are (quantity first, as the brief says).',
   'Month factors are worked out on capped quantities, leaving out supply-flagged months (company-wide flags for the company factor; company-wide and that group\'s flags for a group factor).',
   'Base level counts every month of the last 12 as a month, with no order = 0, except supply-flagged months, which are left out.',
@@ -684,7 +691,7 @@ function errorStats(months) {
  *   dataThrough optional 'YYYY-MM-01' (default: the last month with data)
  * @returns {{ dataThrough, horizon, lines, monthFactors, backtest, summary }}
  */
-export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], flags = [], prices = [], meta = [], dataThrough = null,
+export function runSimpleForecast({ useSuggested = USE_SUGGESTED, rows: allRows = [], orders: allOrders = [], flags = [], prices = [], meta = [], dataThrough = null,
   groupDivisions = null, ownerDivisions = null } = {}) {
   const gDiv = toMap(groupDivisions);
   const oDiv = toMap(ownerDivisions);
@@ -784,11 +791,20 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
     const bt = perLine.get(s.id) || [];
     const modelErrors = Object.fromEntries(LINE_MODELS.map((x) => [x, lineWape(bt, x)]));
     const suggested = suggestModel(modelErrors, pat.pattern);
-    months.forEach((x) => {
+    const used = useSuggested ? suggested : 'current';
+    months.forEach((x0) => {
+      const mq = lineModelQty(m, s, x0.t, c);
+      const pr0 = x0.qty ? null : m.priceFor(s, x0.t);
+      const pu = x0.qty ? x0.value / x0.qty : pr0.perUnit;
+      // alt holds every model, 'current' (the simple model) included; qty/value are the model in use.
+      const alt = Object.fromEntries(LINE_MODELS.map((y) => [y, { qty: mq[y], value: mq[y] * pu }]));
+      let x = x0;
+      if (used !== 'current') {
+        const q = mq[used];
+        const share = x0.value > 0 ? x0.fallback / x0.value : (pr0 ? pr0.fallbackShare : 0);
+        x = { ...x0, qty: q, value: q * pu, fallback: q * pu * share, source: q ? (x0.qty ? x0.source : pr0.source) : 'none' };
+      }
       const rg = rangeOf(x.value, r);
-      const mq = lineModelQty(m, s, x.t, c);
-      const pu = x.qty ? x.value / x.qty : m.priceFor(s, x.t).perUnit;
-      const alt = Object.fromEntries(LINE_MODELS.filter((y) => y !== 'current').map((y) => [y, { qty: mq[y], value: mq[y] * pu }]));
       lines.push({
         customer_key: s.key,
         customer_name: k.crmName || k.name || s.key,
@@ -816,6 +832,7 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
         division_source: L.divisionSource,
         pattern: pat.pattern,
         suggested_model: suggested,
+        used_model: used,
         model_errors: modelErrors,
         alt,
       });
@@ -884,6 +901,8 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
     backtest_months: D - btFrom + 1,
     new_customers: newCustomersEstimate({ kg: hist.kg, keys, levelOf, D, minIdx: hist.minIdx }),
     patterns: lines.reduce((acc, l) => { if (l.target_month === idxToMonth(c)) { const e = acc[l.pattern] || { lines: 0, value: 0 }; e.lines += 1; acc[l.pattern] = e; } const e2 = acc[l.pattern] || { lines: 0, value: 0 }; e2.value += l.value; acc[l.pattern] = e2; return acc; }, {}),
+    used_model: useSuggested ? 'suggested' : 'current',
+    used_models: lines.reduce((acc, l) => { if (l.target_month === idxToMonth(c)) acc[l.used_model] = (acc[l.used_model] || 0) + 1; return acc; }, {}),
     suggested_models: lines.reduce((acc, l) => { if (l.target_month === idxToMonth(c)) acc[l.suggested_model] = (acc[l.suggested_model] || 0) + 1; return acc; }, {}),
     model_compare: compareSuggested(perLine),
     notes: METHOD_NOTES,
