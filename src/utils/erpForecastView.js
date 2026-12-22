@@ -391,3 +391,67 @@ export function withNewCustomers(fcMonths, ncv) {
     };
   });
 }
+
+/* ── Phase C (22 Dec 2026): a model per customer × product group ── */
+
+export const LINE_MODEL_KEYS = ['current', 'runrate', 'croston', 'lastyear'];
+
+/**
+ * The model choice of one customer × product group, from the run's lines (Phase C columns):
+ * its pattern, suggested model, each model's error and each model's 12 months.
+ * null when the run has no Phase C data (made before it, or the columns are not there).
+ * → { pattern, suggested, errors, models: { [model]: { months: [{ month, qty, value }], qty, value } } }
+ */
+export function modelChoices(lines, key, group, months) {
+  const own = (lines || []).filter((l) => l.customer_key === key && (l.product_group || '(none)') === group);
+  const withC = own.find((l) => l.pattern || l.alt);
+  if (!withC) return null;
+  const by = new Map(own.map((l) => [ym(l.target_month), l]));
+  const models = {};
+  LINE_MODEL_KEYS.forEach((k) => {
+    const ms = (months || []).map((m) => {
+      const l = by.get(m);
+      if (!l) return { month: m, qty: 0, value: 0 };
+      if (k === 'current') return { month: m, qty: num(l.qty), value: num(l.value) };
+      const a = l.alt && l.alt[k];
+      return { month: m, qty: num(a?.qty), value: num(a?.value) };
+    });
+    models[k] = { months: ms, qty: ms.reduce((s, x) => s + x.qty, 0), value: ms.reduce((s, x) => s + x.value, 0) };
+  });
+  return { pattern: withC.pattern || null, suggested: withC.suggested_model || 'current', errors: withC.model_errors || {}, models };
+}
+
+/**
+ * A 'change' adjustment's figures for switching a line to another model:
+ * { model_qty, model_value, new_qty, new_value, months } — the same shape forecastAdjust.planChange gives.
+ */
+export function modelPlan(choice, model) {
+  if (!choice || !choice.models[model]) return null;
+  const cur = choice.models.current;
+  const m = choice.models[model];
+  return {
+    model_qty: cur.qty, model_value: cur.value,
+    new_qty: Math.max(0, m.qty), new_value: Math.max(0, m.value),
+    months: m.months.map((x) => ({ month: x.month, qty: Math.round(Math.max(0, x.qty) * 1000) / 1000, value: Math.round(Math.max(0, x.value) * 100) / 100 })),
+  };
+}
+
+/** Chart points for one line: `back` months of actual (Map month → value), then each model's forecast. */
+export function modelChartPoints(actual, choice, dataThrough, back = 24) {
+  const last = ym(dataThrough);
+  const pts = [];
+  for (let i = back - 1; i >= 0; i -= 1) {
+    const k = addMonths(last, -i);
+    pts.push({ month: k, actual: actual.has(k) ? actual.get(k) : 0 });
+  }
+  if (!choice) return pts;
+  const n = choice.models.current.months.length;
+  for (let j = 0; j < n; j += 1) {
+    const p = { month: choice.models.current.months[j].month, actual: null };
+    LINE_MODEL_KEYS.forEach((k) => { p[k] = choice.models[k].months[j].value; });
+    pts.push(p);
+  }
+  // join each model line to the last actual month
+  if (back > 0) LINE_MODEL_KEYS.forEach((k) => { pts[back - 1][k] = pts[back - 1].actual; });
+  return pts;
+}

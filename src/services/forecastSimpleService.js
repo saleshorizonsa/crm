@@ -43,6 +43,23 @@ export function useForecastEnabled(active = true) {
   return on;
 }
 
+// ── Phase C switch (migrations/forecast_phase_c.sql): are the model columns there? ──
+let phaseCProbe = null;
+export const PHASE_C_LINE_COLS = ['pattern', 'suggested_model', 'model_errors', 'alt'];
+export function probePhaseC() {
+  if (!phaseCProbe) {
+    phaseCProbe = Promise.resolve(supabase.from('forecast_lines').select('pattern, suggested_model, model_errors, alt').limit(1))
+      .then(({ error }) => {
+        if (!error) return true;
+        if (!(error.code === '42703' || error.code === 'PGRST204' || /column .* does not exist|could not find/i.test(error.message || ''))) phaseCProbe = null;
+        return false;
+      })
+      .catch(() => { phaseCProbe = null; return false; });
+  }
+  return phaseCProbe;
+}
+const stripPhaseC = (row) => { const o = { ...row }; PHASE_C_LINE_COLS.forEach((k) => delete o[k]); return o; };
+
 const fail = (error) => { const e = new Error(error?.message || String(error)); e.code = error?.code; throw e; };
 const PAGE = 1000;
 async function all(make) {
@@ -153,7 +170,8 @@ export async function runDetail(runId) {
  */
 const PAGE_LINE_COLS = 'customer_key, customer_name, contact_id, product_group, target_month, qty, value, status, division_id, owner_id, match_status';
 export async function runForPage(runId) {
-  const page = (from) => supabase.from('forecast_lines').select(PAGE_LINE_COLS, from === 0 ? { count: 'exact' } : undefined)
+  const cols = (await probePhaseC()) ? `${PAGE_LINE_COLS}, ${PHASE_C_LINE_COLS.join(', ')}` : PAGE_LINE_COLS;
+  const page = (from) => supabase.from('forecast_lines').select(cols, from === 0 ? { count: 'exact' } : undefined)
     .eq('run_id', runId).order('id').range(from, from + PAGE - 1);
   const [first, bt] = await Promise.all([
     page(0),
@@ -222,7 +240,9 @@ export async function saveRun({ companyId, runMonth, batches, result, onProgress
   }).select(RUN_COLS).single();
   if (error) fail(error);
   try {
-    const { lines, factors, backtest: bt } = runRows(run.id, result);
+    const rows = runRows(run.id, result);
+    const lines = (await probePhaseC()) ? rows.lines : rows.lines.map(stripPhaseC);
+    const { factors, backtest: bt } = rows;
     let done = 0;
     for (const part of chunk(lines, 500)) {
       // eslint-disable-next-line no-await-in-loop
@@ -334,7 +354,9 @@ export const listAdjustments = (companyId, runMonth) => all(() => supabase.from(
   .eq('company_id', companyId).eq('run_month', runMonth).order('proposed_at', { ascending: false }).order('id'));
 
 export async function proposeAdjustment(row) {
-  const { data, error } = await supabase.from('forecast_adjustments').insert(row).select(ADJ_COLS).single();
+  const ok = await probePhaseC();
+  const { chosen_model: cm, ...rest } = row;
+  const { data, error } = await supabase.from('forecast_adjustments').insert(ok && cm ? { ...rest, chosen_model: cm } : rest).select(ADJ_COLS).single();
   if (error) fail(error);
   return data;
 }

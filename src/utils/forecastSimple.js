@@ -43,6 +43,159 @@ export const BACKTEST_MONTHS = 12;
 export const RANGE_PERCENTILE = 0.8;
 export const NEW_CUSTOMER_YEARS = 3;     // the new customers line: average of the last 3 years
 
+// ── Phase C (22 Dec 2026): a model per customer × product group ──
+export const LINE_MODELS = ['current', 'runrate', 'croston', 'lastyear'];
+export const LINE_MODEL_LABELS = {
+  current: { en: 'Current model', ar: 'النموذج الحالي' },
+  runrate: { en: 'Run-rate', ar: 'معدل الشراء' },
+  croston: { en: 'Croston (intermittent)', ar: 'كروستون (متقطع)' },
+  lastyear: { en: 'Same month last year', ar: 'نفس الشهر العام الماضي' },
+};
+export const PATTERN_LABELS = {
+  fixed: { en: 'Fixed', ar: 'ثابت' },
+  regular: { en: 'Regular, uneven', ar: 'منتظم، متفاوت' },
+  intermittent: { en: 'Intermittent', ar: 'متقطع' },
+  lumpy: { en: 'Lumpy', ar: 'غير منتظم' },
+  new: { en: 'Too new', ar: 'جديد جداً' },
+  none: { en: 'No recent sales', ar: 'لا مبيعات حديثة' },
+};
+export const PATTERN_MONTHS = 24;        // pattern from the last 24 months
+export const PATTERN_NEW_MONTHS = 6;     // first sale within the last 6 months → Too new
+export const ADI_CUT = 1.32;             // Syntetos–Boylan cut-offs
+export const CV2_CUT = 0.49;
+export const RUNRATE_MONTHS = 6;
+export const CROSTON_ALPHA = 0.2;
+
+/**
+ * Buying pattern of a customer × product group as of cut-off c (months < c), from monthly
+ * quantity (Syntetos–Boylan): ADI = 24 ÷ months with a purchase, CV² of the purchase months.
+ *   fixed: ADI ≤ 1.32, CV² < 0.49 · regular (uneven): ADI ≤ 1.32 · intermittent: CV² < 0.49 · lumpy: the rest
+ *   new: first purchase in the last 6 months · none: no purchase in the last 24 months.
+ */
+export function patternOf(months, c) {
+  let first = Infinity;
+  months.forEach((v, i) => { if (i < c && num(v.qty) > 0 && i < first) first = i; });
+  if (first === Infinity) return { pattern: 'none', adi: null, cv2: null, n: 0 };
+  if (first >= c - PATTERN_NEW_MONTHS) return { pattern: 'new', adi: null, cv2: null, n: 0 };
+  const q = [];
+  for (let i = c - PATTERN_MONTHS; i < c; i += 1) { const x = num(months.get(i)?.qty); if (x > 0) q.push(x); }
+  if (!q.length) return { pattern: 'none', adi: null, cv2: null, n: 0 };
+  const adi = PATTERN_MONTHS / q.length;
+  const mean = q.reduce((a, b) => a + b, 0) / q.length;
+  const cv2 = mean > 0 ? q.reduce((a, b) => a + (b - mean) ** 2, 0) / q.length / (mean * mean) : 0;
+  const pattern = adi <= ADI_CUT ? (cv2 < CV2_CUT ? 'fixed' : 'regular') : (cv2 < CV2_CUT ? 'intermittent' : 'lumpy');
+  return { pattern, adi, cv2, n: q.length };
+}
+
+/** Run-rate: average monthly quantity of the last 6 months before c (no purchase = 0). */
+export function runRateQty(months, c) {
+  let s = 0;
+  for (let i = c - RUNRATE_MONTHS; i < c; i += 1) s += num(months.get(i)?.qty);
+  return Math.max(0, s / RUNRATE_MONTHS);
+}
+
+/**
+ * Croston, SBA-corrected: smoothed purchase size ÷ smoothed gap between purchases (in months),
+ * × (1 − α/2), from the whole history before c. Starts from the mean size and the mean gap.
+ * A steady expected quantity per month, not a guess of which month the order lands.
+ */
+export function crostonQty(months, c, alpha = CROSTON_ALPHA) {
+  const idx = [...months.keys()].filter((i) => i < c && num(months.get(i).qty) > 0).sort((a, b) => a - b);
+  if (!idx.length) return 0;
+  const sizes = idx.map((i) => num(months.get(i).qty));
+  let z = sizes.reduce((a, b) => a + b, 0) / sizes.length;
+  let p = Math.max(1, (c - idx[0]) / idx.length);
+  for (let j = 1; j < idx.length; j += 1) {
+    z += alpha * (sizes[j] - z);
+    p += alpha * ((idx[j] - idx[j - 1]) - p);
+  }
+  return Math.max(0, (1 - alpha / 2) * (z / Math.max(1, p)));
+}
+
+/** Quantity of month t under each line model, as of cut-off c. m = modelAt(c). */
+function lineModelQty(m, s, t, c) {
+  const st = m.statuses.get(s.key);
+  const sf = st ? st.factor : 1;
+  return {
+    current: m.forecastQty(s, t),
+    runrate: runRateQty(s.months, c) * sf,
+    croston: crostonQty(s.months, c) * sf,
+    lastyear: Math.max(0, num(s.months.get(t - 12)?.qty)),
+  };
+}
+
+export const LINE_ERROR_BLOCK = 3;
+/**
+ * Error of one model on a line's back-test months [{ i, actual, [model]: value }], measured on
+ * 3-MONTH TOTALS (blocks counted back from the last month): Σ|actual − forecast| ÷ Σ actual.
+ * Month by month, a model that spreads an intermittent customer's order evenly (Croston) always
+ * looks worse than it is for the quarter or the year, which is what targets use. null with no actual.
+ */
+export function lineWape(months, model, block = LINE_ERROR_BLOCK) {
+  const ms = [...months].sort((a, b) => num(a.i) - num(b.i));
+  let a = 0;
+  let e = 0;
+  for (let end = ms.length; end > 0; end -= block) {
+    const part = ms.slice(Math.max(0, end - block), end);
+    const pa = part.reduce((x, r) => x + num(r.actual), 0);
+    const pf = part.reduce((x, r) => x + num(r[model]), 0);
+    a += Math.abs(pa); e += Math.abs(pa - pf);
+  }
+  return a > 0 ? e / a : null;
+}
+
+/** The model with the smallest error (ties and no data → 'current'). Too new / no sales → 'current'. */
+export function suggestModel(errors, pattern) {
+  if (pattern === 'new' || pattern === 'none') return 'current';
+  let best = 'current';
+  let bestE = errors.current == null ? Infinity : errors.current;
+  LINE_MODELS.forEach((k) => { if (errors[k] != null && errors[k] < bestE - 1e-9) { best = k; bestE = errors[k]; } });
+  return best;
+}
+
+/**
+ * Company back-test of "each line on its suggested model" against "every line on the current model",
+ * made honestly: each line's model is chosen on the first `selectMonths` back-test months only, and
+ * both are measured on the company total of the months after. perLine: Map id → [{ i, actual, current, … }].
+ */
+export function compareSuggested(perLine, selectMonths = 6) {
+  const allIdx = [...new Set([...perLine.values()].flatMap((ms) => ms.map((r) => r.i)))].sort((a, b) => a - b);
+  if (allIdx.length < selectMonths + 3) return null;
+  const cut = allIdx[selectMonths];
+  const tot = new Map();
+  const picks = {};
+  perLine.forEach((ms) => {
+    const sel = ms.filter((r) => r.i < cut);
+    const errs = Object.fromEntries(LINE_MODELS.map((k) => [k, lineWape(sel, k)]));
+    const pick = suggestModel(errs, 'x');
+    picks[pick] = (picks[pick] || 0) + 1;
+    ms.filter((r) => r.i >= cut).forEach((r) => {
+      const e = tot.get(r.i) || { actual: 0, current: 0, suggested: 0 };
+      e.actual += num(r.actual); e.current += num(r.current); e.suggested += num(r[pick]);
+      tot.set(r.i, e);
+    });
+  });
+  const rows = [...tot.entries()].sort((a, b) => a[0] - b[0]).map(([i, e]) => ({ month: idxToMonth(i).slice(0, 7), ...e }));
+  const A = rows.reduce((x, r) => x + Math.abs(r.actual), 0);
+  const w = (k) => (A > 0 ? rows.reduce((x, r) => x + Math.abs(r.actual - r[k]), 0) / A : null);
+  const sum = (k) => rows.reduce((x, r) => x + r[k], 0);
+  const q = (k) => lineWape(rows.map((r, j) => ({ i: j, actual: r.actual, [k]: r[k] })), k);
+  return {
+    select_months: selectMonths,
+    eval_from: rows[0]?.month || null,
+    eval_to: rows[rows.length - 1]?.month || null,
+    current_wape: w('current'),
+    suggested_wape: w('suggested'),
+    current_wape_3m: q('current'),
+    suggested_wape_3m: q('suggested'),
+    actual_total: sum('actual'),
+    current_total: sum('current'),
+    suggested_total: sum('suggested'),
+    picks,
+    months: rows,
+  };
+}
+
 export const METHOD_NOTES = [
   'Quantities of different units inside one product group are added as they are (quantity first, as the brief says).',
   'Month factors are worked out on capped quantities, leaving out supply-flagged months (company-wide flags for the company factor; company-wide and that group\'s flags for a group factor).',
@@ -576,6 +729,7 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
     e.months.set(i, cur);
   };
   const btFrom = Math.max(D - BACKTEST_MONTHS + 1, hist.minIdx + 13);
+  const perLine = new Map(); // Phase C: s.id → [{ i, actual, current, runrate, croston, lastyear }] (value)
   for (let M = btFrom; M <= D; M += 1) {
     const m = modelAt(M, ctx);
     hist.kg.forEach((s) => {
@@ -583,7 +737,14 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
       const act = s.months.get(M) || { qty: 0, net: 0 };
       const ly = s.months.get(M - 12) || { qty: 0, net: 0 };
       const fq = m.forecastQty(s, M);
-      const fv = fq ? fq * m.priceFor(s, M).perUnit : 0;
+      const mq = lineModelQty(m, s, M, M);
+      const anyAlt = LINE_MODELS.some((x) => mq[x] > 0);
+      const price = fq || anyAlt ? m.priceFor(s, M).perUnit : 0;
+      const fv = fq ? fq * price : 0;
+      if (act.qty || act.net || anyAlt) {
+        if (!perLine.has(s.id)) perLine.set(s.id, []);
+        perLine.get(s.id).push({ i: M, actual: num(act.net), ...Object.fromEntries(LINE_MODELS.map((x) => [x, mq[x] * price])) });
+      }
       if (!act.qty && !act.net && !fq && !ly.qty && !ly.net) return;
       const L = levelOf(k, s.group);
       [['company', null, 'Company'], ['division', L.division, L.divisionName], ['salesman', L.salesman, L.salesmanName]].forEach(([lv, id, name]) => {
@@ -618,8 +779,16 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
     if (!months.some((x) => x.qty > 0)) return;
     const r = p80('salesman', k.ownerId, 'value') ?? p80('salesman', null, 'value') ?? companyP80.value ?? 0;
     const L = levelOf(k, s.group);
+    // Phase C: pattern, each model's error on this line's back-test, the suggested model.
+    const pat = patternOf(s.months, c);
+    const bt = perLine.get(s.id) || [];
+    const modelErrors = Object.fromEntries(LINE_MODELS.map((x) => [x, lineWape(bt, x)]));
+    const suggested = suggestModel(modelErrors, pat.pattern);
     months.forEach((x) => {
       const rg = rangeOf(x.value, r);
+      const mq = lineModelQty(m, s, x.t, c);
+      const pu = x.qty ? x.value / x.qty : m.priceFor(s, x.t).perUnit;
+      const alt = Object.fromEntries(LINE_MODELS.filter((y) => y !== 'current').map((y) => [y, { qty: mq[y], value: mq[y] * pu }]));
       lines.push({
         customer_key: s.key,
         customer_name: k.crmName || k.name || s.key,
@@ -645,6 +814,10 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
         division_id: L.division,
         division_name: L.division ? L.divisionName : null,
         division_source: L.divisionSource,
+        pattern: pat.pattern,
+        suggested_model: suggested,
+        model_errors: modelErrors,
+        alt,
       });
     });
   });
@@ -710,6 +883,9 @@ export function runSimpleForecast({ rows: allRows = [], orders: allOrders = [], 
     range: companyP80,
     backtest_months: D - btFrom + 1,
     new_customers: newCustomersEstimate({ kg: hist.kg, keys, levelOf, D, minIdx: hist.minIdx }),
+    patterns: lines.reduce((acc, l) => { if (l.target_month === idxToMonth(c)) { const e = acc[l.pattern] || { lines: 0, value: 0 }; e.lines += 1; acc[l.pattern] = e; } const e2 = acc[l.pattern] || { lines: 0, value: 0 }; e2.value += l.value; acc[l.pattern] = e2; return acc; }, {}),
+    suggested_models: lines.reduce((acc, l) => { if (l.target_month === idxToMonth(c)) acc[l.suggested_model] = (acc[l.suggested_model] || 0) + 1; return acc; }, {}),
+    model_compare: compareSuggested(perLine),
     notes: METHOD_NOTES,
   };
   return { dataThrough: idxToMonth(D), lines, monthFactors, backtest, summary };
@@ -743,6 +919,11 @@ export function runRows(runId, result) {
     owner_id: l.owner_id,
     owner_note: l.owner_note,
     division_id: l.division_id,
+    // Phase C (migrations/forecast_phase_c.sql); services/forecastSimpleService drops them until applied.
+    pattern: l.pattern ?? null,
+    suggested_model: l.suggested_model ?? null,
+    model_errors: l.model_errors ? Object.fromEntries(Object.entries(l.model_errors).map(([k, v]) => [k, r4(v)])) : null,
+    alt: l.alt ? Object.fromEntries(Object.entries(l.alt).map(([k, v]) => [k, { qty: r3(v.qty), value: r2(v.value) }])) : null,
   }));
   const factors = result.monthFactors.map((f) => ({ run_id: runId, product_group: f.product_group, month_no: f.month_no, factor: r4(f.factor), months_used: f.months_used }));
   const backtest = result.backtest.map((b) => ({
