@@ -104,7 +104,11 @@ function AdjustForm({ group, model, L, onSave, onCancel, direct = false }) {
   const save = async () => {
     setErr("");
     if (!plan || plan.error) {
-      setErr(needOther ? L("This group has no model figure to price from: enter both tons and SAR.", "لا يوجد رقم للنموذج للتسعير: أدخل الأطنان والريال معاً.") : L("Enter the new 12-month figure.", "أدخل رقم الأشهر الـ12 الجديد."));
+      setErr(needOther ? L("This group has no model figure to price from: enter both tons and SAR.", "لا يوجد رقم للنموذج للتسعير: أدخل الأطنان والريال معاً.")
+        : plan?.error === "pct" ? L("A change below −100% is not possible.", "لا يمكن تغيير أقل من −100%.")
+        : plan?.error === "no_model" ? L("This group has no forecast to change by a percentage: enter tons or SAR.", "لا يوجد توقع لهذه المجموعة لتغييره بنسبة: أدخل الأطنان أو الريال.")
+        : unit === "pct" ? L("Enter the change in percent, e.g. 10 or −20.", "أدخل نسبة التغيير، مثلاً 10 أو −20.")
+        : L("Enter the new 12-month figure.", "أدخل رقم الأشهر الـ12 الجديد."));
       return;
     }
     if (reason.trim().length < 5) { setErr(L("Give a reason (at least 5 characters).", "اذكر السبب (5 أحرف على الأقل).")); return; }
@@ -120,14 +124,14 @@ function AdjustForm({ group, model, L, onSave, onCancel, direct = false }) {
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <div className="inline-flex rounded-md border border-gray-300 overflow-hidden text-xs" role="group">
-          {[["qty", L("Tons", "طن")], ["value", L("SAR", "ريال")]].map(([k, label]) => (
+          {[["qty", L("Tons", "طن")], ["value", L("SAR", "ريال")], ["pct", "%"]].map(([k, label]) => (
             <button key={k} type="button" onClick={() => { setUnit(k); setOther(""); }} data-testid={`erpfc-adjust-unit-${k}`}
               className={`px-2 py-1 ${unit === k ? "bg-blue-600 text-white" : "bg-white text-gray-700"}`}>{label}</button>
           ))}
         </div>
-        <label className="text-xs text-gray-600 flex flex-col gap-1">{unit === "qty" ? L("New 12-month total, tons", "الإجمالي الجديد لـ12 شهراً، طن") : L("New 12-month total, SAR", "الإجمالي الجديد لـ12 شهراً، ريال")}
-          <input type="number" min="0" step="any" className={field} value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="erpfc-adjust-amount" /></label>
-        {(needOther || other !== "") && (
+        <label className="text-xs text-gray-600 flex flex-col gap-1">{unit === "pct" ? L("Change, % (e.g. 10 or −20)", "التغيير، % (مثلاً 10 أو −20)") : unit === "qty" ? L("New 12-month total, tons", "الإجمالي الجديد لـ12 شهراً، طن") : L("New 12-month total, SAR", "الإجمالي الجديد لـ12 شهراً، ريال")}
+          <input type="number" min={unit === "pct" ? "-100" : "0"} step="any" className={field} value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="erpfc-adjust-amount" /></label>
+        {unit !== "pct" && (needOther || other !== "") && (
           <label className="text-xs text-gray-600 flex flex-col gap-1">{unit === "qty" ? L("And SAR", "والريال") : L("And tons", "والأطنان")}
             <input type="number" min="0" step="any" className={field} value={other} onChange={(e) => setOther(e.target.value)} data-testid="erpfc-adjust-other" /></label>
         )}
