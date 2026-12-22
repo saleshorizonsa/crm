@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLanguage } from "../../../../i18n";
 import Term from "../../../../components/dictionary/Term";
-import { runSimpleForecast, STATUS, METHOD_NOTES, MODEL_REV, levelTotals } from "../../../../utils/forecastSimple";
+import { runSimpleForecast, STATUS, METHOD_NOTES, MODEL_REV, levelTotals, PATTERN_LABELS, LINE_MODEL_LABELS } from "../../../../utils/forecastSimple";
 import ErpGroupDivisions from "./ErpGroupDivisions";
 import { exportToExcel } from "../../../../utils/exportUtils";
 import { companyUsers } from "../../../../services/erpService";
@@ -297,6 +297,25 @@ export default function ErpForecast({ companyId, companyName, canRun, canLock = 
             {Object.entries(S.status_counts || {}).map(([k, v]) => `${language === "ar" ? STATUS_AR[k] : STATUS[k]?.label} ${v}`).join(" · ")}
             {S.inactive_owner_customers ? L(` · ${S.inactive_owner_customers} customers of ${S.inactive_owners} inactive owner(s) are under Unassigned`, ` · ${S.inactive_owner_customers} عميلاً لـ ${S.inactive_owners} مالك(ين) غير نشط ضمن غير مُسنَد`) : ""}
           </p>
+
+          {(S.patterns || S.model_compare) && (
+            <div className="text-xs text-gray-600 space-y-1 border border-gray-200 rounded-md p-3" data-testid="fc-models-summary">
+              {S.patterns && (
+                <p data-testid="fc-patterns">{L("Buying patterns (customer × product group)", "أنماط الشراء (عميل × مجموعة منتجات)")}: {Object.entries(S.patterns)
+                  .map(([k, v]) => `${PATTERN_LABELS[k] ? L(PATTERN_LABELS[k].en, PATTERN_LABELS[k].ar) : k} ${v.lines} (${n0(v.value)})`).join(" · ")}</p>
+              )}
+              {S.suggested_models && (
+                <p data-testid="fc-suggested-models">{L("Suggested model", "النموذج المقترح")}: {Object.entries(S.suggested_models)
+                  .map(([k, v]) => `${LINE_MODEL_LABELS[k] ? L(LINE_MODEL_LABELS[k].en, LINE_MODEL_LABELS[k].ar) : k} ${v}`).join(" · ")}</p>
+              )}
+              {S.model_compare && (
+                <p data-testid="fc-model-compare">
+                  {L(`Test, ${S.model_compare.eval_from} to ${S.model_compare.eval_to} (each line's model chosen on the ${S.model_compare.select_months} months before): company error by month ${pctText(S.model_compare.current_wape)} with every line on the current model, ${pctText(S.model_compare.suggested_wape)} with each line on its suggested model; by 3 months ${pctText(S.model_compare.current_wape_3m)} against ${pctText(S.model_compare.suggested_wape_3m)}. Actual ${n0(S.model_compare.actual_total)}, current ${n0(S.model_compare.current_total)}, suggested ${n0(S.model_compare.suggested_total)}.`,
+                    `اختبار من ${S.model_compare.eval_from} إلى ${S.model_compare.eval_to}: خطأ الشركة الشهري ${pctText(S.model_compare.current_wape)} بالنموذج الحالي، ${pctText(S.model_compare.suggested_wape)} بالنموذج المقترح لكل سطر؛ لكل 3 أشهر ${pctText(S.model_compare.current_wape_3m)} مقابل ${pctText(S.model_compare.suggested_wape_3m)}.`)}
+                </p>
+              )}
+            </div>
+          )}
 
           <Section title={L("Back-test", "الاختبار الرجعي")}
             sub={L(`Each of the last ${S.backtest_months || 12} complete months forecast again from the data before it, against what was invoiced. Benchmark: same month last year.`,

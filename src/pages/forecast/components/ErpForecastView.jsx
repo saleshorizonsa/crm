@@ -311,14 +311,14 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
     return m;
   }, [adj.rows]);
   const ownerDivision = (o) => attrib?.ownerDivisions?.get?.(o)?.id || null;
-  const propose = async (customer, group, plan, reason) => {
+  const propose = async (customer, group, plan, reason, chosenModel = null) => {
     const base0 = (detail?.lines || []).find((l) => l.customer_key === customer.key && (l.product_group || "(none)") === group);
     await proposeAdjustment({
       company_id: companyId, run_month: String(run.run_month).slice(0, 10), kind: "change",
       customer_key: customer.key, customer_name: customer.name, contact_id: customer.contact_id || null, product_group: group,
       owner_id: base0?.owner_id ?? customer.owner_id ?? null, division_id: base0?.division_id ?? customer.division_id ?? null,
       model_qty: plan.model_qty, model_value: plan.model_value, new_qty: plan.new_qty, new_value: plan.new_value,
-      months: plan.months, reason,
+      months: plan.months, reason, chosen_model: chosenModel,
     });
     await loadAdj();
   };
@@ -647,6 +647,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
                         locked: monthLocked,
                         byGroup: new Map([...openByKG.values()].filter((a) => a.customer_key === c.key).map((a) => [a.product_group, a])),
                         onPropose: propose,
+                        direct: ["manager", "head", "director", "admin"].includes(me?.role),
                       } : null}
                       onLostChanged={(id, v) => setLostChanged((m) => new Map(m).set(id, v ? new Date().toISOString() : null))} />
                     {lostChanged.size > 0 && (
