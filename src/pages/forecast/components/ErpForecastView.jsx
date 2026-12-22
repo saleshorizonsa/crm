@@ -64,7 +64,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const [viewSel, setViewSel] = useState("company");
   const [chartUnit, setChartUnit] = useState("value");
   const [openKey, setOpenKey] = useState(null);
-  // Customer charts show 36 months: the 12 months before the page's 24 are read once, when a customer is first opened.
+  // Customer charts show 60 months (22 Dec 2026, was 36): the 36 months before the page's 24 are read once, when a customer is first opened.
   const [older, setOlder] = useState({ runId: null, loading: false, rows: null });
   const [lostChanged, setLostChanged] = useState(new Map());
   const [pdf, setPdf] = useState(false);
@@ -206,11 +206,11 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
     if (!openKey || !run || !hist.rows || older.runId === run.id) return;
     const last = String(run.data_through).slice(0, 7);
     setOlder({ runId: run.id, loading: true, rows: null });
-    (scoped ? historyForMe : historyForPage)(companyId, `${addMonths(last, -35)}-01`, `${addMonths(last, -23)}-01`)
+    (scoped ? historyForMe : historyForPage)(companyId, `${addMonths(last, -59)}-01`, `${addMonths(last, -23)}-01`)
       .then((rows) => setOlder((o) => (o.runId === run.id ? { runId: run.id, loading: false, rows } : o)))
       .catch(() => setOlder((o) => (o.runId === run.id ? { runId: run.id, loading: false, rows: null } : o)));
   }, [openKey, state.run, hist.rows, older.runId, scoped, companyId]);
-  const histRows36 = useMemo(() => (older.rows && hist.rows && attribute && older.runId === state.run?.id
+  const histRowsLong = useMemo(() => (older.rows && hist.rows && attribute && older.runId === state.run?.id
     ? historyRows([...older.rows, ...hist.rows], attribute) : null), [older, hist.rows, attribute, state.run]);
   const lostMap = useMemo(() => {
     const m = new Map((attrib?.meta || []).filter((x) => x.lost_at).map((x) => [x.contact_id, x.lost_at]));
@@ -655,7 +655,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
               {openKey === c.key && (
                 <tr data-testid="erpfc-customer-open">
                   <td colSpan={8} className="p-2">
-                    <CustomerDetail customer={c} lines={detail.lines} hist={histRows36 || histRows} back={histRows36 ? 36 : 24} dataThrough={run.data_through} L={L} statusText={statusText}
+                    <CustomerDetail customer={c} lines={detail.lines} hist={histRowsLong || histRows} back={histRowsLong ? 60 : 24} dataThrough={run.data_through} L={L} statusText={statusText}
                       canRun={canRun} lost={!!(c.contact_id && lostMap.has(c.contact_id))}
                       adjust={phaseB && !String(c.key).startsWith("new:") ? {
                         locked: monthLocked,

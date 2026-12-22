@@ -9,7 +9,7 @@ import { modelMonths, planChange } from "../../../../utils/forecastAdjust";
 
 /**
  * FORECAST PAGE (Phase A, 21 Dec 2026): one customer opened from the customer
- * table — its last 36 months of ERP sales (24 until the older year is read) and its 12-month forecast, by product
+ * table — its last 60 months of ERP sales (24 until the older years are read) and its 12-month forecast, by product
  * group, in SAR and tons, and (admin, director, head) Confirm lost / Undo.
  */
 const n0 = (x) => SAR(x, 0);
@@ -157,7 +157,7 @@ function AdjustForm({ group, model, L, onSave, onCancel, direct = false }) {
 /**
  * PHASE C (22 Dec 2026): each product group of the customer with its buying pattern, every
  * model's next 12 months and error (on 3-month totals, last 12 months), the suggested one marked,
- * a chart of the last 36 months and the models, and "Use this model". A salesman's choice waits
+ * a chart of the last 60 months and the models, and "Use this model". A salesman's choice waits
  * for his manager; a manager's (or higher) applies at once. Shown only for runs with Phase C data.
  */
 const MODEL_COLOURS = { current: "#2563eb", runrate: "#16a34a", croston: "#d97706", lastyear: "#9333ea" };
