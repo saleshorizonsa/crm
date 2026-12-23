@@ -2747,6 +2747,11 @@ export const translations = {
       saved: "Strategy saved.",
       filterStrategy: "Strategy",
     },
+    market: {
+      share: "JASCO share",
+      shareHelp: "Our ERP sales of the last 12 months ÷ what the customer buys in a year from everyone",
+      competitors: "Competitors",
+    },
     custDivision: {
       label: "Division",
       none: "No division",
@@ -5536,6 +5541,11 @@ export const translations = {
       refused: "لا يغيّر استراتيجية العميل إلا المدير.",
       saved: "تم حفظ الاستراتيجية.",
       filterStrategy: "الاستراتيجية",
+    },
+    market: {
+      share: "حصة جاسكو",
+      shareHelp: "مبيعاتنا في ERP لآخر 12 شهراً ÷ ما يشتريه العميل في السنة من الجميع",
+      competitors: "المنافسون",
     },
     custDivision: {
       label: "القسم",
