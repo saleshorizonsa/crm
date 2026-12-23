@@ -17,6 +17,9 @@ import {
   outcomeLabelsFor,
   DEPARTED_ID,
   visitRange,
+  GRID_RESULTS,
+  GRID_RESULT_LABEL,
+  GRID_RESULT_HELP,
 } from "utils/salesMonitor";
 import { THRESHOLDS } from "utils/salesMonitorThresholds";
 import { purposeSplitText } from "utils/visitPurpose";
@@ -223,6 +226,24 @@ export default function SalesMonitor() {
     const t = actionTarget(a.to, e);
     if (t) navigate({ pathname: t.path, hash: t.hash || "" }, t.state ? { state: t.state } : undefined);
   };
+
+  // The month-to-date grid's numbers (23 Dec 2026): the contacts, or the invoices, behind one.
+  const GRID_CONTACT_COLUMNS = [
+    { key: "customer", label: "Customer" }, { key: "date", label: "Date", type: "date" }, { key: "time", label: "Time" },
+    { key: "kindLabel", label: "Type" }, { key: "purpose", label: "Purpose" }, { key: "response", label: "Response" },
+    { key: "result", label: "Result" }, { key: "nextAction", label: "Next action" }, { key: "notes", label: "Notes" },
+  ];
+  const openGrid = (label, rows, explain = null) => setDrill({
+    label, title: "Contacts", place: [...place, label], unit: "contacts", total: rows.length,
+    explain: explain || "Visits, calls and WhatsApps behind this number, with the response recorded and what came of each. Click one with a deal to open it.",
+    columns: GRID_CONTACT_COLUMNS, rows,
+  });
+  const openGridInvoices = (who, rows, total) => setDrill({
+    label: `${who} — invoiced`, title: "Invoiced", place: [...place, `${who} — invoiced`], unit: "SAR", total,
+    explain: "Won and invoiced this month by invoice date, net of sales returns: the Insights figure.",
+    columns: [{ key: "customer", label: "Customer" }, { key: "title", label: "Deal" }, { key: "invoiceDate", label: "Invoice date", type: "date" }, { key: "value", label: "Amount", type: "money" }],
+    rows,
+  });
 
   const openPerson = (id) => {
     const tree = personDrill(model, id);
@@ -630,6 +651,7 @@ export default function SalesMonitor() {
             {/* month to date */}
             <div>
               <h3 className="text-sm font-semibold text-gray-800">Month to date — contacts per salesman per day</h3>
+              <p className="text-xs text-gray-600">Then the responses recorded, what came of each contact, the month's invoiced and invoiced per contact. Click any number to see what is behind it.</p>
               <div className="overflow-x-auto mt-1">
                 <table className="text-[11px] font-mono" data-testid="monitor-grid">
                   <thead>
@@ -637,18 +659,55 @@ export default function SalesMonitor() {
                       <th className="text-left pr-3 font-sans font-semibold text-gray-500 sticky left-0 bg-white">Salesman</th>
                       {model.grid.days.map((d) => <th key={d} className="px-1 text-gray-400 font-normal">{Number(d.slice(8))}</th>)}
                       <th className="px-2 text-gray-500">Total</th>
+                      <th className="px-1 text-emerald-700 font-normal border-l border-gray-200" title="Response: positive">Pos</th>
+                      <th className="px-1 text-gray-500 font-normal" title="Response: neutral">Neu</th>
+                      <th className="px-1 text-red-700 font-normal" title="Response: negative">Neg</th>
+                      <th className="px-1 text-gray-400 font-normal" title="No response recorded">None</th>
+                      {GRID_RESULTS.map((k, i) => (
+                        <th key={k} className={`px-1 font-normal font-sans whitespace-nowrap ${i === 0 ? "border-l border-gray-200 text-emerald-700" : k === "deal" ? "text-blue-700" : "text-gray-400"}`} title={GRID_RESULT_HELP[k]}>{GRID_RESULT_LABEL[k]}</th>
+                      ))}
+                      <th className="px-2 text-gray-500 font-sans border-l border-gray-200" title="Won and invoiced this month by invoice date, net of returns: the Insights figure.">Invoiced, SAR</th>
+                      <th className="px-2 text-gray-500 font-sans whitespace-nowrap" title="Invoiced this month ÷ contacts this month (visits, calls and WhatsApps).">Avg per contact</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {model.grid.rows.map((r) => (
-                      <tr key={r.id}>
-                        <td className="pr-3 font-sans text-gray-800 whitespace-nowrap sticky left-0 bg-white">{r.name}</td>
-                        {r.days.map((n, i) => (
-                          <td key={model.grid.days[i]} className={`px-1 text-center ${n ? "text-gray-900 bg-blue-50" : "text-gray-300"}`}>{n || "·"}</td>
-                        ))}
-                        <td className="px-2 text-right font-semibold">{r.total}</td>
-                      </tr>
-                    ))}
+                    {[...model.grid.rows, ...(model.grid.rows.length > 1 ? [{ ...model.grid.totals, id: "__total", name: "Total" }] : [])].map((r) => {
+                      const isTotal = r.id === "__total";
+                      const who = isTotal ? "Everyone" : r.name;
+                      const cell = (n, onClick, cls = "", testid) => (n
+                        ? <button type="button" onClick={onClick} data-testid={testid} className={`w-full px-1 hover:underline hover:bg-blue-100 rounded ${cls}`}>{n}</button>
+                        : <span className="text-gray-300">·</span>);
+                      return (
+                        <tr key={r.id} className={isTotal ? "border-t border-gray-300 font-semibold" : ""} data-testid={isTotal ? "monitor-grid-total" : "monitor-grid-row"}>
+                          <td className="pr-3 font-sans text-gray-800 whitespace-nowrap sticky left-0 bg-white">{r.name}</td>
+                          {r.days.map((n, i) => {
+                            const day = model.grid.days[i];
+                            return (
+                              <td key={day} className={`text-center ${n ? "text-gray-900 bg-blue-50" : ""}`}>
+                                {cell(n, () => openGrid(`${who} — ${shortDay(day)}`, r.contacts.filter((x) => x.date === day)), "", "grid-day")}
+                              </td>
+                            );
+                          })}
+                          <td className="px-1 text-right font-semibold">{cell(r.total, () => openGrid(`${who} — all contacts`, r.contacts), "text-right", "grid-total")}</td>
+                          {["positive", "neutral", "negative", "none"].map((k, i) => (
+                            <td key={k} className={`text-center ${i === 0 ? "border-l border-gray-200" : ""} ${k === "positive" ? "text-emerald-700" : k === "negative" ? "text-red-700" : k === "none" ? "text-gray-500" : ""}`}>
+                              {cell(r.responses[k], () => openGrid(`${who} — response: ${k === "none" ? "none recorded" : k}`, r.contacts.filter((x) => (k === "none" ? x.response === "—" : x.response === k))), "", `grid-resp-${k}`)}
+                            </td>
+                          ))}
+                          {GRID_RESULTS.map((k, i) => (
+                            <td key={k} className={`text-center ${i === 0 ? "border-l border-gray-200 text-emerald-700" : k === "deal" ? "text-blue-700" : "text-gray-500"}`}>
+                              {cell(r.results[k], () => openGrid(`${who} — ${GRID_RESULT_LABEL[k].toLowerCase()}`, r.contacts.filter((x) => x.result === GRID_RESULT_LABEL[k]), GRID_RESULT_HELP[k]), "", `grid-result-${k}`)}
+                            </td>
+                          ))}
+                          <td className="px-2 text-right tabular-nums border-l border-gray-200">
+                            {r.invoiced || r.invoiceRows.length
+                              ? <button type="button" data-testid="grid-invoiced" onClick={() => openGridInvoices(who, r.invoiceRows, r.invoiced)} className="hover:underline hover:bg-blue-100 rounded px-1">{money(r.invoiced)}</button>
+                              : <span className="text-gray-300">0</span>}
+                          </td>
+                          <td className="px-2 text-right tabular-nums" data-testid="grid-avg">{r.avgPerContact == null ? "—" : money(r.avgPerContact)}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

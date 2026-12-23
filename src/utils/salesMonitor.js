@@ -83,6 +83,14 @@ export const MONITOR_PICKER_ROLES = COMPANY_SCOPE_ROLES;
 export const CONTACT_KINDS = ['visit', 'call', 'whatsapp'];
 export const ACTIVITY_CONTACT_KINDS = CONTACT_KINDS;
 export const CONTACT_KIND_LABEL = { visit: 'Visit', call: 'Call', whatsapp: 'WhatsApp' };
+/** What came of a contact, in the month-to-date grid (23 Dec 2026). */
+export const GRID_RESULTS = ['invoiced', 'deal', 'none'];
+export const GRID_RESULT_LABEL = { invoiced: 'Invoiced after', deal: 'Deal in progress', none: 'No result yet' };
+export const GRID_RESULT_HELP = {
+  invoiced: 'A deal of this salesman for this customer was invoiced this month, on or after the contact day.',
+  deal: 'No invoice yet, but this salesman has an open or won-not-invoiced deal with this customer.',
+  none: 'No deal of this salesman with this customer yet (or the contact has no customer).',
+};
 
 /**
  * An activity's outcome on the contact-report scale. Contact reports already
@@ -879,6 +887,66 @@ export function computeSalesMonitor(raw, { divisionId = null, visitDay = null, n
     || (d?.contacts && (d.contacts.company_name || [d.contacts.first_name, d.contacts.last_name].filter(Boolean).join(' ')))
     || d?.title || '—';
 
+  // ── MTD GRID: RESULTS, INVOICED, AVERAGE (23 Dec 2026) ──
+  // Beside each salesman's daily contacts: the responses he recorded, what
+  // came of each contact, the month's invoiced (the Insights figure: won and
+  // invoiced by invoice date, net of returns) and invoiced ÷ contacts.
+  //   Result of a contact, from the deals of the same salesman and customer:
+  //     invoiced  a deal invoiced this month on or after the contact day
+  //     deal      otherwise an open or won-not-invoiced deal
+  //     none      nothing yet (also a contact with no customer)
+  const monthInvoiced = metrics.drill.invoicedRows || [];
+  const invoicedPer = metrics.drill.invoicedPerPerson || {};
+  const resultOf = (c) => {
+    if (!c.customerId) return 'none';
+    const mine = (d) => d.owner_id === c.ownerId && d.contact_id === c.customerId;
+    if (monthInvoiced.some((d) => mine(d) && String(d.invoice_date).slice(0, 10) >= c.date)) return 'invoiced';
+    if (allDeals.some((d) => mine(d) && d.stage !== 'lost' && !(d.stage === 'won' && d.is_invoiced === true))) return 'deal';
+    return 'none';
+  };
+  const gridContactRow = (c, result) => ({
+    dealId: c.dealId, personId: c.ownerId, customer: c.customer, date: c.date, time: c.time || null,
+    kindLabel: c.kindLabel, purpose: PURPOSE_LABEL[c.purpose] || '—', response: c.response || '—',
+    result: GRID_RESULT_LABEL[result], nextAction: c.nextAction || '—', notes: c.notes || '—',
+  });
+  const gridInvoiceRows = (id) => [
+    ...monthInvoiced.filter((d) => d.owner_id === id).map((d) => ({
+      dealId: d.id, personId: id, customer: customerOfDeal(d), title: d.title || '—',
+      invoiceDate: d.invoice_date, value: achievedAmount(d),
+    })),
+    ...(metrics.drill.returnRows || []).filter((r) => r.owner_id === id).map((r) => ({
+      dealId: r.deal_id, personId: id, customer: 'Sales return', title: 'credit note',
+      invoiceDate: r.return_date, value: -returnAmount(r),
+    })),
+  ];
+  const gridRows = grid.map((g) => {
+    const mineC = mtdContacts.filter((c) => c.ownerId === g.id);
+    const withResult = mineC.map((c) => ({ c, result: resultOf(c) }));
+    const invoiced = num(invoicedPer[g.id]);
+    return {
+      ...g,
+      responses: responses(mineC),
+      results: Object.fromEntries(GRID_RESULTS.map((k) => [k, withResult.filter((x) => x.result === k).length])),
+      invoiced,
+      avgPerContact: g.total ? invoiced / g.total : null,
+      contacts: withResult.map(({ c, result }) => gridContactRow(c, result)),
+      invoiceRows: gridInvoiceRows(g.id),
+    };
+  });
+  const gridTotals = (() => {
+    const t = {
+      days: gridDays.map((_, i) => sumBy(gridRows, (r) => r.days[i])),
+      total: sumBy(gridRows, (r) => r.total),
+      responses: Object.fromEntries(['positive', 'neutral', 'negative', 'none'].map((k) => [k, sumBy(gridRows, (r) => r.responses[k])])),
+      results: Object.fromEntries(GRID_RESULTS.map((k) => [k, sumBy(gridRows, (r) => r.results[k])])),
+      invoiced: sumBy(gridRows, (r) => r.invoiced),
+      contacts: gridRows.flatMap((r) => r.contacts),
+      invoiceRows: gridRows.flatMap((r) => r.invoiceRows),
+    };
+    t.avgPerContact = t.total ? t.invoiced / t.total : null;
+    return t;
+  })();
+
   const ctx = {
     closed, isCurrent,
     customerOfDeal, raw, metrics, groups, picked, nameOf, divName, knownDivision, primaryByUser,
@@ -907,7 +975,7 @@ export function computeSalesMonitor(raw, { divisionId = null, visitDay = null, n
     dayContacts,
     mtdContacts,
     planCustomerRows,
-    grid: { days: gridDays, rows: grid },
+    grid: { days: gridDays, rows: gridRows, totals: gridTotals },
     noVisitPeople: cards.visits.noVisit.map((id) => ({ id, name: nameOf(id), lastVisit: lastContactOf.get(id) || null })),
     // Everyone the visit lists hold to account, for a From–To range (visitRange).
     visitPeople: visitPeople.map((id) => ({ id, name: nameOf(id), lastVisit: lastContactOf.get(id) || null })),
