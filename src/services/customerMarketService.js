@@ -24,6 +24,18 @@ export function ourSharePct(row) {
   return Math.min(100, (Math.max(0, Number(row.our_12m) || 0) / total) * 100);
 }
 
+/**
+ * Share of its best year (23 Dec 2026, migrations/customer_market_best.sql):
+ * our last 12 months ÷ our best 12 months in a row with this customer, in %.
+ * Automatic, from ERP only. null when it never bought from us (or the
+ * database does not send best_12m yet).
+ */
+export function bestYearPct(row) {
+  const best = Number(row?.best_12m);
+  if (!row || row.best_12m == null || !(best > 0)) return null;
+  return Math.min(100, (Math.max(0, Number(row.our_12m) || 0) / best) * 100);
+}
+
 /** Competitors, largest first: [{ id, name, share }]. */
 export const competitorsOf = (row) => [...(row?.competitors || [])]
   .map((c) => ({ ...c, share: Number(c.share) || 0 }))
