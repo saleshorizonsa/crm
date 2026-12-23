@@ -28,6 +28,8 @@ export default function ForecastChart({ points, L, width, height = 280, unit = "
       <Area type="monotone" dataKey="range" name={L("Likely range", "النطاق المرجّح")} stroke="none" fill="#93c5fd" fillOpacity={0.35} isAnimationActive={!width} connectNulls={false} />
       <Line type="monotone" dataKey="actual" name={L(`Actual, ${unit}`, `الفعلي، ${unit === "SAR" ? "ريال" : "طن"}`)} stroke="#0f172a" strokeWidth={2} dot={false} isAnimationActive={!width} connectNulls={false} />
       <Line type="monotone" dataKey="forecast" name={L(`Forecast, ${unit}`, `التوقع، ${unit === "SAR" ? "ريال" : "طن"}`)} stroke="#2563eb" strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={!width} connectNulls={false} />
+      {/* 12-month moving average (23 Dec 2026): actual, then forecast, averaged over the 12 months up to each point */}
+      <Line type="monotone" dataKey="avg12" name={L("12-month average", "متوسط 12 شهراً")} stroke="#db2777" strokeWidth={2} dot={false} isAnimationActive={!width} connectNulls={false} />
     </ComposedChart>
   );
   if (width) return <div data-testid={testid}>{body}</div>;
