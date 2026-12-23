@@ -26,7 +26,8 @@ export function averageLines(L, animate = false) {
 }
 
 /** "Average over 3 · 6 · 12 · 24 months" and what the two lines are. */
-export function AveragePicker({ avg, period, onPeriod, L, fmt = short, unit = "SAR", testid = "erpfc-avg" }) {
+export function AveragePicker({ avg, period, onPeriod, L, unit = "SAR", testid = "erpfc-avg" }) {
+  const fmt = (v) => SAR(v, unit === "tons" ? 1 : 0); // full figures, not 1.3M
   const u = unit === "SAR" ? L("SAR", "ريال") : unit === "tons" ? L("t", "طن") : "";
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600" data-testid={testid}>
