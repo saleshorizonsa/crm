@@ -41,6 +41,21 @@ export function actualByMonth(batchMonthLists) {
   return m;
 }
 
+/**
+ * How many months of history a chart shows (23 Dec 2026: "from 2021, all the
+ * ERP data uploaded"): from the first month with sales in `actual` (Map
+ * month → number) to data_through, at least `min`.
+ */
+export function historyBack(actual, dataThrough, min = 24) {
+  const last = ym(dataThrough);
+  let first = null;
+  (actual ? [...actual.entries()] : []).forEach(([k, v]) => { if (num(v) !== 0 && k <= last && (!first || k < first)) first = k; });
+  if (!first || !last) return min;
+  const [fy, fm] = first.split('-').map(Number);
+  const [ly, lm] = last.split('-').map(Number);
+  return Math.max(min, (ly - fy) * 12 + (lm - fm) + 1);
+}
+
 /** Sum of actual for the `n` months ending at `through` ("yyyy-MM"), and how many of them have data. */
 export function actualWindow(actual, through, n = 12) {
   let total = 0; let months = 0;
@@ -228,8 +243,9 @@ export function historyByMonth(hist) {
  * the average uses: the forecast, or on the model chart the model in use).
  * A history month with no actual yet (history still loading) gives no line.
  */
-export const AVERAGE_PERIODS = [3, 6, 12, 24];
+export const AVERAGE_PERIODS = ['year', 3, 6, 12, 24];
 export function withFlatAverages(pts, period = 12) {
+  if (period === 'year') return withYearlyAverages(pts);
   const hist = pts.filter((p) => p.hist);
   const fut = pts.filter((p) => !p.hist);
   const a = hist.slice(-period);
@@ -244,6 +260,38 @@ export function withFlatAverages(pts, period = 12) {
       avgForecast: forecastAvg != null && inF.has(p.month) ? forecastAvg : null })),
     actualAvg, forecastAvg, actualMonths: a.length, forecastMonths: f.length,
     change: actualAvg && forecastAvg != null ? forecastAvg / actualAvg - 1 : null,
+  };
+}
+
+/**
+ * PER-YEAR AVERAGES (23 Dec 2026, now the default): over the history, one flat
+ * step per calendar year at that year's monthly average of actual (a year with
+ * fewer months on file averages the months it has); over the forecast, one
+ * flat line at the forecast's monthly average. change = forecast average
+ * against the last 12 months of actual (the same comparison as the page's
+ * Change card).
+ */
+export function withYearlyAverages(pts) {
+  const hist = pts.filter((p) => p.hist);
+  const fut = pts.filter((p) => !p.hist);
+  const ok = (v) => v != null && Number.isFinite(Number(v));
+  const byYear = new Map();
+  hist.forEach((p) => { const y = String(p.month).slice(0, 4); if (!byYear.has(y)) byYear.set(y, []); byYear.get(y).push(p.actual); });
+  const years = [...byYear.entries()].map(([year, vs]) => ({
+    year, months: vs.length, avg: vs.length && vs.every(ok) ? vs.reduce((s, v) => s + Number(v), 0) / vs.length : null,
+  }));
+  const yAvg = new Map(years.map((y) => [y.year, y.avg]));
+  const fv = fut.map((p) => p.fcValue);
+  const forecastAvg = fv.length && fv.every(ok) ? fv.reduce((s, v) => s + Number(v), 0) / fv.length : null;
+  const l12 = hist.slice(-12).map((p) => p.actual);
+  const last12Avg = l12.length && l12.every(ok) ? l12.reduce((s, v) => s + Number(v), 0) / l12.length : null;
+  return {
+    mode: 'year',
+    points: pts.map((p) => ({ ...p,
+      avgActual: p.hist ? (yAvg.get(String(p.month).slice(0, 4)) ?? null) : null,
+      avgForecast: !p.hist && forecastAvg != null ? forecastAvg : null })),
+    years, forecastAvg, forecastMonths: fut.length, actualAvg: last12Avg, actualMonths: l12.length,
+    change: last12Avg && forecastAvg != null ? forecastAvg / last12Avg - 1 : null,
   };
 }
 

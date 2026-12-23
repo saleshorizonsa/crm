@@ -193,7 +193,7 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust, back = 24 }) 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const actual = useMemo(() => new Map([...g.past.entries()].map(([m, v]) => [m, v.value])), [g]);
-  const [period, setPeriod] = useState(12);
+  const [period, setPeriod] = useState("year");
   const avg = useMemo(() => withFlatAverages(modelChartPoints(actual, choice, dataThrough, back), period), [actual, choice, dataThrough, back, period]);
   const points = avg.points;
   const open = adjust?.byGroup?.get(g.group);
@@ -233,7 +233,7 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust, back = 24 }) 
               <Line key={k} type="monotone" dataKey={k} name={ml(k, L)} stroke={MODEL_COLOURS[k]} strokeWidth={k === choice.suggested ? 3 : 1.5}
                 strokeDasharray={k === (choice.used || "current") ? undefined : "6 4"} dot={false} connectNulls={false} isAnimationActive={false} />
             ))}
-            {averageLines(L)}
+            {averageLines(L, false, avg.mode === "year")}
           </LineChart>
         </ResponsiveContainer>
       </div>
