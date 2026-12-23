@@ -192,13 +192,16 @@ const Header = ({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  // In-app navigation (23 Dec 2026). This was window.location.href = path,
+  // which reloaded the whole app on every menu click: sign-in check, profile,
+  // company and every page from scratch. navigate() only swaps the page.
   const handleNavigation = (path) => {
-    window.location.href = path;
+    if (path) navigate(path);
     setIsDrawerOpen(false);
   };
 
   const handleAccountSettings = () => {
-    window.location.href = "/account-settings";
+    navigate("/account-settings");
     setIsUserMenuOpen(false);
   };
 

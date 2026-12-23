@@ -135,6 +135,11 @@ const FUNNEL_SORTS = {
   stuck: (f) => (f ? f.stuck : -1),
 };
 
+// The last figures loaded, per company / viewer / month (23 Dec 2026): coming
+// back to the page shows them at once and refreshes them quietly, instead of
+// a blank loading screen. Lives only until the browser tab is reloaded.
+const lastLoaded = new Map();
+
 export default function SalesMonitor() {
   const { user, company, userProfile } = useAuth();
   const role = userProfile?.role;
@@ -155,7 +160,8 @@ export default function SalesMonitor() {
   const [visitFrom, setVisitFrom] = useState(linkDay);
   const [visitTo, setVisitTo] = useState(linkDay);
   const firstMonth = React.useRef(true);
-  const [raw, setRaw] = useState(null);
+  const cacheKey = `${company?.id}|${user?.id}|${role}|${monthKey}`;
+  const [raw, setRaw] = useState(() => lastLoaded.get(cacheKey) || null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [drill, setDrill] = useState(null);       // a DrillSheet tree + header
@@ -167,10 +173,14 @@ export default function SalesMonitor() {
     if (!company?.id || !user?.id) return;
     setLoading(true);
     setError("");
+    const key = `${company.id}|${user.id}|${role}|${monthKey}`;
+    if (lastLoaded.has(key)) setRaw(lastLoaded.get(key));
     try {
-      setRaw(await loadSalesMonitor({
+      const data = await loadSalesMonitor({
         companyId: company.id, viewerId: user.id, role, monthKey, now: new Date(),
-      }));
+      });
+      lastLoaded.set(key, data);
+      setRaw(data);
     } catch (e) {
       console.error("Sales Monitor load failed:", e);
       setError(e?.message || "Failed to load the Sales Monitor");
