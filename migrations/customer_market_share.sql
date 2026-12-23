@@ -1,3 +1,4 @@
+-- APPLIED to production 23 Dec 2026 (on the user's "Yes, apply it").
 -- Customers: JASCO's share with a customer and its competitors (23 Dec 2026).
 -- Additive only: two new tables, one new list table, three functions. No
 -- existing table, column, policy or trigger is changed.
@@ -52,7 +53,9 @@ CREATE POLICY competitors_read ON public.competitors FOR SELECT TO authenticated
   USING (company_id IN (SELECT u.company_id FROM public.users u WHERE u.id = auth.uid() AND u.is_active
                         UNION SELECT dc.company_id FROM public.director_companies dc WHERE dc.user_id = auth.uid()));
 
-REVOKE ALL ON public.competitors, public.customer_market, public.customer_competitors FROM anon;
+-- No direct table rights at all (Supabase's default grants include TRUNCATE,
+-- which skips RLS): everything goes through the functions below.
+REVOKE ALL ON public.competitors, public.customer_market, public.customer_competitors FROM authenticated, anon;
 
 -- May the caller see and set this customer's market figures?
 CREATE OR REPLACE FUNCTION public.customer_market_can(p_contact uuid)
