@@ -24,40 +24,54 @@ export const AVG_ACTUAL_COLOUR = "#db2777";
  */
 export const monthTickInterval = (n) => (n <= 40 ? 2 : n <= 80 ? 5 : 11);
 
-/** The two flat average lines (23 Dec 2026): actual over the last N months, forecast over the next N. */
-export function averageLines(L, animate = false) {
+/**
+ * The average lines (23 Dec 2026): actual (per year as steps, or over the last
+ * N months) and forecast (over the next N months, or all of it per year).
+ */
+export function averageLines(L, animate = false, perYear = false) {
   return [
-    <Line key="avgActual" type="linear" dataKey="avgActual" name={L("Average actual", "متوسط الفعلي")} stroke={AVG_ACTUAL_COLOUR} strokeWidth={2} dot={false} isAnimationActive={animate} connectNulls={false} />,
+    <Line key="avgActual" type={perYear ? "stepAfter" : "linear"} dataKey="avgActual" name={perYear ? L("Average per year", "المتوسط لكل سنة") : L("Average actual", "متوسط الفعلي")} stroke={AVG_ACTUAL_COLOUR} strokeWidth={2} dot={false} isAnimationActive={animate} connectNulls={false} />,
     <Line key="avgForecast" type="linear" dataKey="avgForecast" name={L("Average forecast", "متوسط التوقع")} stroke={AVG_ACTUAL_COLOUR} strokeWidth={2} strokeDasharray="8 4" dot={false} isAnimationActive={animate} connectNulls={false} />,
   ];
 }
 
-/** "Average over 3 · 6 · 12 · 24 months" and what the two lines are. */
+/** "Average: per year · 3 · 6 · 12 · 24 months" and what the lines are. */
 export function AveragePicker({ avg, period, onPeriod, L, unit = "SAR", testid = "erpfc-avg" }) {
   const fmt = (v) => SAR(v, unit === "tons" ? 1 : 0); // full figures, not 1.3M
   const u = unit === "SAR" ? L("SAR", "ريال") : unit === "tons" ? L("t", "طن") : "";
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600" data-testid={testid}>
-      <span>{L("Average over", "المتوسط على")}</span>
+      <span>{L("Average", "المتوسط")}</span>
       <div className="inline-flex rounded-md border border-gray-300 overflow-hidden" role="group">
         {AVERAGE_PERIODS.map((n) => (
           <button key={n} type="button" onClick={() => onPeriod(n)} data-testid={`${testid}-${n}`}
-            className={`px-2 py-0.5 ${period === n ? "bg-pink-600 text-white" : "bg-white text-gray-700"}`}>{n}</button>
+            className={`px-2 py-0.5 ${period === n ? "bg-pink-600 text-white" : "bg-white text-gray-700"}`}>{n === "year" ? L("Per year", "لكل سنة") : n}</button>
         ))}
       </div>
-      <span>{L("months", "شهراً")}</span>
+      {period !== "year" && <span>{L("months", "شهراً")}</span>}
+      {period === "year" ? (
+        <span data-testid={`${testid}-text`}>
+          {" · "}{L("monthly average", "المتوسط الشهري")}:{" "}
+          {(avg.years || []).map((y, i) => (
+            <span key={y.year}>{i ? " · " : ""}{y.year}{y.months < 12 ? ` (${y.months} ${L("mo", "ش")})` : ""} <b>{y.avg == null ? "—" : fmt(y.avg)}</b></span>
+          ))}
+          {" → "}{L("forecast", "التوقع")} <b>{avg.forecastAvg == null ? "—" : fmt(avg.forecastAvg)}</b> {u}{L("/month", "/شهر")}
+          {avg.change != null && <b className={avg.change >= 0 ? "text-emerald-700" : "text-rose-700"}> ({avg.change >= 0 ? "+" : ""}{(avg.change * 100).toFixed(0)}% {L("on the last 12 months", "على آخر 12 شهراً")})</b>}
+        </span>
+      ) : (
       <span data-testid={`${testid}-text`}>
         {" · "}{L(`Actual, last ${avg.actualMonths}`, `الفعلي، آخر ${avg.actualMonths}`)}: <b>{avg.actualAvg == null ? "—" : fmt(avg.actualAvg)}</b> {u}{L("/month", "/شهر")}
         {" → "}{L(`forecast, next ${avg.forecastMonths}`, `التوقع، الـ${avg.forecastMonths} القادمة`)}: <b>{avg.forecastAvg == null ? "—" : fmt(avg.forecastAvg)}</b> {u}{L("/month", "/شهر")}
         {avg.change != null && <b className={avg.change >= 0 ? "text-emerald-700" : "text-rose-700"}> ({avg.change >= 0 ? "+" : ""}{(avg.change * 100).toFixed(0)}%)</b>}
       </span>
+      )}
     </div>
   );
 }
 
 export default function ForecastChart({ points: raw, L, width, height = 280, unit = "SAR", testid = "erpfc-chart" }) {
-  const [period, setPeriod] = useState(12);
-  const avg = useMemo(() => withFlatAverages(raw || [], width ? 12 : period), [raw, period, width]);
+  const [period, setPeriod] = useState("year");
+  const avg = useMemo(() => withFlatAverages(raw || [], width ? "year" : period), [raw, period, width]);
   const points = avg.points;
   const body = (
     <ComposedChart data={points} width={width} height={width ? height : undefined} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
@@ -72,7 +86,7 @@ export default function ForecastChart({ points: raw, L, width, height = 280, uni
       <Area type="monotone" dataKey="range" name={L("Likely range", "النطاق المرجّح")} stroke="none" fill="#93c5fd" fillOpacity={0.35} isAnimationActive={!width} connectNulls={false} />
       <Line type="monotone" dataKey="actual" name={L(`Actual, ${unit}`, `الفعلي، ${unit === "SAR" ? "ريال" : "طن"}`)} stroke="#0f172a" strokeWidth={2} dot={false} isAnimationActive={!width} connectNulls={false} />
       <Line type="monotone" dataKey="forecast" name={L(`Forecast, ${unit}`, `التوقع، ${unit === "SAR" ? "ريال" : "طن"}`)} stroke="#2563eb" strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={!width} connectNulls={false} />
-      {averageLines(L, !width)}
+      {averageLines(L, !width, avg.mode === "year")}
     </ComposedChart>
   );
   if (width) return <div data-testid={testid}>{body}</div>;
