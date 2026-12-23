@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
-import ForecastChart, { AveragePicker, averageLines } from "./ForecastChart";
+import ForecastChart, { AveragePicker, averageLines, monthTickInterval } from "./ForecastChart";
 import { customerDetail, chartPoints, addMonths, modelChoices, modelPlan, modelChartPoints, withFlatAverages, LINE_MODEL_KEYS } from "../../../../utils/erpForecastView";
 import { LINE_MODEL_LABELS, PATTERN_LABELS } from "../../../../utils/forecastSimple";
 import { LostAction, ForecastStatusBadge } from "../../../../components/forecastLost/ForecastLost";
@@ -224,7 +224,7 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust, back = 24 }) 
         <ResponsiveContainer>
           <LineChart data={points} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-            <XAxis dataKey="month" tickFormatter={(m) => monthLabel(m)} tick={{ fontSize: 11 }} interval={2} />
+            <XAxis dataKey="month" tickFormatter={(m) => monthLabel(m)} tick={{ fontSize: 11 }} interval={monthTickInterval(points.length)} />
             <YAxis tickFormatter={(v) => (Math.abs(v) >= 1e3 ? `${Math.round(v / 1e3)}K` : String(Math.round(v)))} tick={{ fontSize: 11 }} width={48} />
             <Tooltip labelFormatter={(m) => monthLabel(m)} formatter={(v, name) => [SAR(v, 0), name]} />
             <Legend wrapperStyle={{ fontSize: 12 }} />

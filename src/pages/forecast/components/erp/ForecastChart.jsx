@@ -17,6 +17,13 @@ const short = (x) => {
 
 export const AVG_ACTUAL_COLOUR = "#db2777";
 
+/**
+ * Month labels on the bottom axis (23 Dec 2026): every 3rd month on a chart of
+ * up to 3 years, every 6th on the 6-year customer charts, every 12th beyond,
+ * so labels like "Sept 2022" never run into each other.
+ */
+export const monthTickInterval = (n) => (n <= 40 ? 2 : n <= 80 ? 5 : 11);
+
 /** The two flat average lines (23 Dec 2026): actual over the last N months, forecast over the next N. */
 export function averageLines(L, animate = false) {
   return [
@@ -55,7 +62,7 @@ export default function ForecastChart({ points: raw, L, width, height = 280, uni
   const body = (
     <ComposedChart data={points} width={width} height={width ? height : undefined} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
       <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-      <XAxis dataKey="month" tickFormatter={(m) => monthLabel(m)} tick={{ fontSize: 11 }} interval={2} />
+      <XAxis dataKey="month" tickFormatter={(m) => monthLabel(m)} tick={{ fontSize: 11 }} interval={monthTickInterval(points.length)} />
       <YAxis tickFormatter={short} tick={{ fontSize: 11 }} width={48} />
       <Tooltip
         labelFormatter={(m) => monthLabel(m)}
