@@ -187,7 +187,12 @@ function ModelPanel({ customer, groups, lines, months, dataThrough, L, adjust, b
   );
 }
 
-function ModelGroup({ customer, g, choice, dataThrough, L, adjust, back = 24 }) {
+function ModelGroup({ customer, g, choice: runChoice, dataThrough, L, adjust, back = 24 }) {
+  const open = adjust?.byGroup?.get(g.group);
+  // 23 Dec 2026: an approved "Use this model" change is what the forecast uses now, so the chart,
+  // the solid line and "(in the forecast now)" follow it, not the run's own pick.
+  const approvedModel = open?.status === "approved" && open.chosen_model && runChoice.models[open.chosen_model] ? open.chosen_model : null;
+  const choice = useMemo(() => (approvedModel ? { ...runChoice, used: approvedModel } : runChoice), [runChoice, approvedModel]);
   const [pick, setPick] = useState(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -196,7 +201,6 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust, back = 24 }) 
   const [period, setPeriod] = useState("year");
   const avg = useMemo(() => withFlatAverages(modelChartPoints(actual, choice, dataThrough, back), period), [actual, choice, dataThrough, back, period]);
   const points = avg.points;
-  const open = adjust?.byGroup?.get(g.group);
   const canUse = adjust && !adjust.locked && !open && g.status;
   const errText = (e) => (e == null ? "—" : `± ${pctText(e, 0)}`);
   const choose = (k) => {

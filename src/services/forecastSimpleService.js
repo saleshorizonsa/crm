@@ -355,7 +355,7 @@ export async function orgUsers(companyId) {
   return data || [];
 }
 
-const ADJ_COLS = 'id, company_id, run_month, kind, customer_key, customer_name, contact_id, product_group, owner_id, division_id, model_qty, model_value, new_qty, new_value, months, reason, status, proposed_by, proposed_at, decided_by, decided_at, decision_note, locked_run_id';
+const ADJ_COLS = 'id, company_id, run_month, kind, customer_key, customer_name, contact_id, product_group, owner_id, division_id, model_qty, model_value, new_qty, new_value, months, reason, status, proposed_by, proposed_at, decided_by, decided_at, decision_note, locked_run_id, chosen_model';
 export const listAdjustments = (companyId, runMonth) => all(() => supabase.from('forecast_adjustments').select(ADJ_COLS)
   .eq('company_id', companyId).eq('run_month', runMonth).order('proposed_at', { ascending: false }).order('id'));
 
