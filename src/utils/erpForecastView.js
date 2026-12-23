@@ -219,20 +219,32 @@ export function historyByMonth(hist) {
 }
 
 /**
- * 12-MONTH MOVING AVERAGE (23 Dec 2026): on each point, the average of the 12
- * months up to and including it, of actual in history and of the forecast
- * after it (valueOf picks which), so the line runs on through the forecast.
- * Only months inside the chart count, so it starts at the chart's 12th month;
- * a point with a missing month in its 12 gets none.
+ * FLAT AVERAGES (23 Dec 2026, replacing the 12-month moving average the same
+ * day): two flat lines, the monthly average of actual over the last `period`
+ * months of history, drawn across those months, and the monthly average of
+ * the forecast over the next `period` forecast months (as many as there are,
+ * at most 12), drawn across those. The step between them is the forecast's
+ * growth. Points carry `hist` (history month) and `fcValue` (the forecast
+ * the average uses: the forecast, or on the model chart the model in use).
+ * A history month with no actual yet (history still loading) gives no line.
  */
-export const MOVING_AVERAGE_MONTHS = 12;
-export function withMovingAverage(pts, valueOf, n = MOVING_AVERAGE_MONTHS) {
-  const vals = pts.map(valueOf);
-  return pts.map((p, i) => {
-    if (i < n - 1) return { ...p, avg12: null };
-    const win = vals.slice(i - n + 1, i + 1);
-    return { ...p, avg12: win.some((v) => v == null) ? null : win.reduce((a, v) => a + v, 0) / n };
-  });
+export const AVERAGE_PERIODS = [3, 6, 12, 24];
+export function withFlatAverages(pts, period = 12) {
+  const hist = pts.filter((p) => p.hist);
+  const fut = pts.filter((p) => !p.hist);
+  const a = hist.slice(-period);
+  const f = fut.slice(0, period);
+  const mean = (xs) => (xs.length && xs.every((v) => v != null && Number.isFinite(Number(v))) ? xs.reduce((s, v) => s + Number(v), 0) / xs.length : null);
+  const actualAvg = mean(a.map((p) => p.actual));
+  const forecastAvg = mean(f.map((p) => p.fcValue));
+  const inA = new Set(a.map((p) => p.month));
+  const inF = new Set(f.map((p) => p.month));
+  return {
+    points: pts.map((p) => ({ ...p, avgActual: actualAvg != null && inA.has(p.month) ? actualAvg : null,
+      avgForecast: forecastAvg != null && inF.has(p.month) ? forecastAvg : null })),
+    actualAvg, forecastAvg, actualMonths: a.length, forecastMonths: f.length,
+    change: actualAvg && forecastAvg != null ? forecastAvg / actualAvg - 1 : null,
+  };
 }
 
 /**
@@ -245,16 +257,16 @@ export function chartPoints(actual, forecast, dataThrough, back = 24) {
   for (let i = back - 1; i >= 0; i -= 1) {
     const k = addMonths(last, -i);
     // a month with no sales up to the data end is 0, not a gap (22 Dec 2026); nothing at all while history loads
-    pts.push({ month: k, actual: actual.has(k) ? actual.get(k) : (actual.size ? 0 : null), forecast: null, range: null });
+    pts.push({ month: k, hist: true, actual: actual.has(k) ? actual.get(k) : (actual.size ? 0 : null), forecast: null, range: null });
   }
   // join the two lines at the last actual month
   if (pts.length && pts[pts.length - 1].actual != null) pts[pts.length - 1].forecast = pts[pts.length - 1].actual;
   (forecast || []).forEach((f) => {
     const lo = f.low == null ? null : Math.max(0, num(f.low));
-    pts.push({ month: ym(f.month), actual: actual.has(ym(f.month)) ? actual.get(ym(f.month)) : null, forecast: num(f.value),
-      range: lo == null || f.high == null ? null : [lo, num(f.high)] });
+    pts.push({ month: ym(f.month), hist: false, actual: actual.has(ym(f.month)) ? actual.get(ym(f.month)) : null, forecast: num(f.value),
+      fcValue: num(f.value), range: lo == null || f.high == null ? null : [lo, num(f.high)] });
   });
-  return withMovingAverage(pts, (p, i) => (p.month <= last ? p.actual : p.forecast));
+  return pts;
 }
 
 /**
@@ -464,18 +476,19 @@ export function modelChartPoints(actual, choice, dataThrough, back = 24) {
   const pts = [];
   for (let i = back - 1; i >= 0; i -= 1) {
     const k = addMonths(last, -i);
-    pts.push({ month: k, actual: actual.has(k) ? actual.get(k) : 0 });
+    pts.push({ month: k, hist: true, actual: actual.has(k) ? actual.get(k) : 0 });
   }
   if (!choice) return pts;
   const n = choice.models.current.months.length;
   for (let j = 0; j < n; j += 1) {
-    const p = { month: choice.models.current.months[j].month, actual: null };
+    const p = { month: choice.models.current.months[j].month, hist: false, actual: null };
     LINE_MODEL_KEYS.forEach((k) => { p[k] = choice.models[k].months[j].value; });
     pts.push(p);
   }
   // join each model line to the last actual month
   if (back > 0) LINE_MODEL_KEYS.forEach((k) => { pts[back - 1][k] = pts[back - 1].actual; });
-  // the average follows actual, then the model in the forecast now
+  // the forecast average follows the model in the forecast now
   const used = choice.used || 'current';
-  return withMovingAverage(pts, (p) => (p.month <= last ? p.actual : p[used]));
+  pts.forEach((p) => { if (!p.hist) p.fcValue = p[used]; });
+  return pts;
 }
