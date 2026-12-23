@@ -6,6 +6,7 @@ import Button from "../../components/ui/Button";
 import NavigationBreadcrumbs from "../../components/ui/NavigationBreadcrumbs";
 import Header from "../../components/ui/Header";
 import ContactTable from "./components/ContactTable";
+import { useCustomerMarket } from "../../services/customerMarketService";
 import ContactFilters from "./components/ContactFilters";
 import ContactDetailModal from "./components/ContactDetailModal";
 import BulkActionsBar from "./components/BulkActionsBar";
@@ -68,6 +69,8 @@ const ContactManagement = () => {
   const forecastOn = useForecastEnabled(true);
   const { on: fcStatusOn, rows: fcRows } = useForecastStatuses(forecastOn);
   const [fcFilter, setFcFilter] = useState([]);
+  // JASCO share and competitors (23 Dec 2026). Hidden until customer_market_share.sql is applied.
+  const market = useCustomerMarket(contacts.map((c) => c.id));
   // "Team customers" is offered to whoever may manage either strategy or division.
   const mayTeamScope = mayManage || mayManageDivision;
 
@@ -417,6 +420,7 @@ const ContactManagement = () => {
               divisionOn={divisionOn}
               companyId={company?.id}
               forecastRows={fcStatusOn ? fcRows : null}
+              marketRows={market.on ? market.rows : null}
             />
           </div>
           <div className="lg:hidden">

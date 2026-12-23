@@ -7,6 +7,7 @@ import { useLanguage } from "../../../i18n";
 import { StrategyControl } from "../../../components/strategy/StrategyBadge";
 import { CustomerDivisionControl } from "../../../components/customerDivision/CustomerDivision";
 import { ForecastStatusBadge, forecastKeyOf } from "../../../components/forecastLost/ForecastLost";
+import { OurShareCell, CompetitorsCell, CustomerMarketDialog } from "../../../components/customerMarket/CustomerMarket";
 import Term from "../../../components/dictionary/Term";
 
 const NUMERIC_KEYS = new Set(["lead_score"]);
@@ -22,8 +23,10 @@ const ContactTable = ({
   divisionOn = false, // customer's division column (session 51a)
   companyId = null,
   forecastRows = null, // Map contact_id → last forecast status (session 52); null = column hidden
+  marketRows = null, // Map contact_id → market share row (23 Dec 2026); null = columns hidden
 }) => {
   const [hoveredRow, setHoveredRow] = useState(null);
+  const [marketFor, setMarketFor] = useState(null); // contact whose market share window is open
   const [sortConfig, setSortConfig] = useState({ key: null, direction: "asc" });
   const { t } = useLanguage();
 
@@ -211,6 +214,16 @@ const ContactTable = ({
                   <span className="text-sm font-medium text-muted-foreground">{t("strategy.label")}</span>
                 </th>
               )}
+              {marketRows && (
+                <th className="text-left px-4 py-3" title={t("market.shareHelp")}>
+                  <span className="text-sm font-medium text-muted-foreground">{t("market.share")}</span>
+                </th>
+              )}
+              {marketRows && (
+                <th className="text-left px-4 py-3">
+                  <span className="text-sm font-medium text-muted-foreground">{t("market.competitors")}</span>
+                </th>
+              )}
               {divisionOn && (
                 <th className="text-left px-4 py-3">
                   <span className="text-sm font-medium text-muted-foreground">{t("custDivision.label")}</span>
@@ -308,6 +321,16 @@ const ContactTable = ({
                     <StrategyControl contactId={contact.id} compact />
                   </td>
                 )}
+                {marketRows && (
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <OurShareCell row={marketRows.get(contact.id)} onOpen={() => setMarketFor(contact)} />
+                  </td>
+                )}
+                {marketRows && (
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <CompetitorsCell row={marketRows.get(contact.id)} onOpen={() => setMarketFor(contact)} />
+                  </td>
+                )}
                 {divisionOn && (
                   <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     <CustomerDivisionControl contact={contact} companyId={companyId} compact />
@@ -361,6 +384,9 @@ const ContactTable = ({
           </tbody>
         </table>
       </div>
+      {marketFor && (
+        <CustomerMarketDialog contact={marketFor} row={marketRows?.get(marketFor.id)} onClose={() => setMarketFor(null)} />
+      )}
       {sortedContacts.length === 0 && (
         <div className="text-center py-12">
           <Icon
