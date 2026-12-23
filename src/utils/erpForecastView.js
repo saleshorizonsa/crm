@@ -41,6 +41,21 @@ export function actualByMonth(batchMonthLists) {
   return m;
 }
 
+/**
+ * How many months of history a chart shows (23 Dec 2026: "from 2021, all the
+ * ERP data uploaded"): from the first month with sales in `actual` (Map
+ * month → number) to data_through, at least `min`.
+ */
+export function historyBack(actual, dataThrough, min = 24) {
+  const last = ym(dataThrough);
+  let first = null;
+  (actual ? [...actual.entries()] : []).forEach(([k, v]) => { if (num(v) !== 0 && k <= last && (!first || k < first)) first = k; });
+  if (!first || !last) return min;
+  const [fy, fm] = first.split('-').map(Number);
+  const [ly, lm] = last.split('-').map(Number);
+  return Math.max(min, (ly - fy) * 12 + (lm - fm) + 1);
+}
+
 /** Sum of actual for the `n` months ending at `through` ("yyyy-MM"), and how many of them have data. */
 export function actualWindow(actual, through, n = 12) {
   let total = 0; let months = 0;

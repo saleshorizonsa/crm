@@ -11,7 +11,7 @@ import {
 } from "../../../utils/forecastAdjust";
 import { listBatches, batchMonths, companyUsers } from "../../../services/erpService";
 import {
-  pickRun, actualByMonth, actualWindow, monthRows, soFar, customerRows, companyError, addMonths,
+  pickRun, actualByMonth, actualWindow, historyBack, monthRows, soFar, customerRows, companyError, addMonths,
   parseView, viewKey, inView, backtestFor, forecastByMonth, rangeWith, historyRows, historyByMonth,
   chartPoints, groupRows, accuracyOf, tonsByGroupMonth, newCustomersFor, withNewCustomers,
 } from "../../../utils/erpForecastView";
@@ -203,13 +203,15 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const histRows = useMemo(() => (hist.rows && attribute ? historyRows(hist.rows, attribute) : null), [hist.rows, attribute]);
   useEffect(() => {
     const run = state.run;
-    if (!openKey || !run || !hist.rows || older.runId === run.id) return;
+    // Every older ERP month (23 Dec 2026: charts from 2021), read in the background
+    // once the 24 months are in, for the main chart and the customer charts alike.
+    if (!run || !hist.rows || older.runId === run.id) return;
     const last = String(run.data_through).slice(0, 7);
     setOlder({ runId: run.id, loading: true, rows: null });
-    (scoped ? historyForMe : historyForPage)(companyId, `${addMonths(last, -59)}-01`, `${addMonths(last, -23)}-01`)
+    (scoped ? historyForMe : historyForPage)(companyId, "2000-01-01", `${addMonths(last, -23)}-01`)
       .then((rows) => setOlder((o) => (o.runId === run.id ? { runId: run.id, loading: false, rows } : o)))
       .catch(() => setOlder((o) => (o.runId === run.id ? { runId: run.id, loading: false, rows: null } : o)));
-  }, [openKey, state.run, hist.rows, older.runId, scoped, companyId]);
+  }, [state.run, hist.rows, older.runId, scoped, companyId]);
   const histRowsLong = useMemo(() => (older.rows && hist.rows && attribute && older.runId === state.run?.id
     ? historyRows([...older.rows, ...hist.rows], attribute) : null), [older, hist.rows, attribute, state.run]);
   const lostMap = useMemo(() => {
@@ -220,7 +222,12 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
 
   const vLines = useMemo(() => lines.filter((l) => inView(view, l)), [lines, view]);
   const vModelLines = useMemo(() => (detail ? detail.lines.filter((l) => inView(view, l)) : []), [detail, view]);
-  const vHist = useMemo(() => (histRows ? histRows.filter((h) => inView(view, h)) : null), [histRows, view]);
+  const allHist = histRowsLong || histRows;
+  // Customer charts go back as far as the ERP history does (Jan 2021 today), once the older years are in.
+  const customerBack = useMemo(() => (histRowsLong && state.run
+    ? historyBack(new Map([...historyByMonth(histRowsLong).entries()].map(([k, v]) => [k, v.net])), state.run.data_through) : 24),
+  [histRowsLong, state.run]);
+  const vHist = useMemo(() => (allHist ? allHist.filter((h) => inView(view, h)) : null), [allHist, view]);
   // A scoped user reads only the salesman rows of the back-test: his "My customers" view takes his own row.
   const bt = useMemo(() => {
     if (!detail) return null;
@@ -275,13 +282,17 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const acc = useMemo(() => accuracyOf(bt), [bt]);
   const groups = useMemo(() => (run ? groupRows(vLines, vHist || [], run.data_through) : []), [run, vLines, vHist]);
   const tons = useMemo(() => tonsByGroupMonth(vLines), [vLines]);
+  // How far back the chart goes: from the first ERP month with sales (Jan 2021 today).
+  const chartBack = useMemo(() => (run ? historyBack(chartUnit === "qty" ? actualTons : actual, run.data_through) : 24),
+    [run, chartUnit, actual, actualTons]);
+  const chartFrom = run ? addMonths(String(run.data_through).slice(0, 7), -(chartBack - 1)) : null;
   const points = useMemo(() => {
     if (!run) return [];
     if (chartUnit === "qty") {
-      return chartPoints(actualTons || new Map(), fcMonths.map((m) => ({ month: m.month, value: m.qty, low: null, high: null })), run.data_through, 24);
+      return chartPoints(actualTons || new Map(), fcMonths.map((m) => ({ month: m.month, value: m.qty, low: null, high: null })), run.data_through, chartBack);
     }
-    return chartPoints(actual || new Map(), fcMonths, run.data_through, 24);
-  }, [run, chartUnit, actual, actualTons, fcMonths]);
+    return chartPoints(actual || new Map(), fcMonths, run.data_through, chartBack);
+  }, [run, chartUnit, actual, actualTons, fcMonths, chartBack]);
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -489,7 +500,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
 
       {/* Chart */}
       <Section title={L("Actual and forecast", "الفعلي والتوقع")}
-        sub={L("Last 24 months of ERP sales, then the 12-month forecast with its likely range.", "آخر 24 شهراً من مبيعات ERP، ثم توقع الأشهر الـ12 مع النطاق المرجّح.")}
+        sub={L(`ERP sales since ${chartFrom ? monthLabel(chartFrom) : "—"}, then the 12-month forecast with its likely range.`, `مبيعات ERP منذ ${chartFrom ? monthLabel(chartFrom) : "—"}، ثم توقع الأشهر الـ12 مع النطاق المرجّح.`)
+          + (older.loading ? L(" Older years are loading…", " جارٍ تحميل السنوات الأقدم…") : "")}
         right={(
           <div className="inline-flex rounded-md border border-gray-300 overflow-hidden text-xs" role="group">
             {[["value", L("SAR", "ريال")], ["qty", L("Tons", "طن")]].map(([k, label]) => (
@@ -655,7 +667,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
               {openKey === c.key && (
                 <tr data-testid="erpfc-customer-open">
                   <td colSpan={8} className="p-2">
-                    <CustomerDetail customer={c} lines={detail.lines} hist={histRowsLong || histRows} back={histRowsLong ? 60 : 24} dataThrough={run.data_through} L={L} statusText={statusText}
+                    <CustomerDetail customer={c} lines={detail.lines} hist={allHist} back={customerBack} dataThrough={run.data_through} L={L} statusText={statusText}
                       canRun={canRun} lost={!!(c.contact_id && lostMap.has(c.contact_id))}
                       adjust={phaseB && !String(c.key).startsWith("new:") ? {
                         locked: monthLocked,
@@ -701,7 +713,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
                 </div>
               ))}
             </div>
-            <ForecastChart points={chartPoints(actual || new Map(), fcMonths, run.data_through, 24)} L={L} width={1070} height={260} testid="erpfc-board-chart" />
+            <ForecastChart points={chartPoints(actual || new Map(), fcMonths, run.data_through, historyBack(actual, run.data_through))} L={L} width={1070} height={260} testid="erpfc-board-chart" />
             <div className="grid grid-cols-2 gap-4 text-xs">
               <table className="w-full">
                 <thead><tr className="border-b text-gray-600"><th className="text-start py-1">{L("Product group", "مجموعة المنتجات")}</th><th className="text-end">{L("Tons", "طن")}</th><th className="text-end">{L("SAR", "ريال")}</th><th className="text-end">{L("Last 12m SAR", "آخر 12 شهراً ريال")}</th></tr></thead>
