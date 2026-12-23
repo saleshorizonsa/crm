@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useLanguage } from "../../i18n";
 import useDiscardGuard from "../../hooks/useDiscardGuard";
 import {
-  ourSharePct, competitorsOf, otherPct, checkMarketForm, listCompetitors, saveCustomerMarket,
+  ourSharePct, competitorsOf, otherPct, checkMarketForm, listCompetitors, saveCustomerMarket, bestYearPct,
 } from "../../services/customerMarketService";
 
 /**
@@ -30,11 +30,21 @@ export function OurShareCell({ row, onOpen }) {
     ? L("Yearly purchases not entered yet. Click to enter them.", "لم تُدخل المشتريات السنوية بعد. اضغط لإدخالها.")
     : L(`Our ERP sales, 12 months to ${monthName(row.through_month)}: ${money(row.our_12m)} SAR ÷ yearly purchases from everyone ${money(row.total_purchases)} SAR`,
         `مبيعاتنا في ERP، 12 شهراً حتى ${monthName(row.through_month)}: ${money(row.our_12m)} ريال ÷ مشترياته السنوية من الجميع ${money(row.total_purchases)} ريال`);
+  const b = bestYearPct(row);
   return (
-    <button type="button" onClick={onOpen} title={tip} data-testid="market-share-cell"
-      className={v == null ? "text-xs text-blue-600 hover:underline" : `inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${shareColour(v)}`}>
-      {v == null ? L("Set", "إدخال") : pct(v)}
-    </button>
+    <div className="flex flex-col items-start gap-0.5">
+      <button type="button" onClick={onOpen} title={tip} data-testid="market-share-cell"
+        className={v == null ? "text-xs text-blue-600 hover:underline" : `inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${shareColour(v)}`}>
+        {v == null ? L("Set", "إدخال") : pct(v)}
+      </button>
+      {b != null && (
+        <span className="text-[11px] text-muted-foreground whitespace-nowrap" data-testid="best-year-cell"
+          title={L(`Automatic, from ERP: our last 12 months ${money(row.our_12m)} SAR ÷ our best 12 months with this customer ${money(row.best_12m)} SAR (12 months to ${monthName(row.best_12m_end)})`,
+                   `تلقائي من ERP: آخر 12 شهراً ${money(row.our_12m)} ريال ÷ أفضل 12 شهراً مع هذا العميل ${money(row.best_12m)} ريال (12 شهراً حتى ${monthName(row.best_12m_end)})`)}>
+          <span className={b < 50 ? "text-rose-600 font-medium" : ""}>{pct(b)}</span> {L("of best year", "من أفضل سنة")}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -129,6 +139,12 @@ export function CustomerMarketDialog({ contact, row, onClose }) {
         <p className="text-xs text-gray-600" data-testid="market-ours">
           {L("Our ERP sales, last 12 months", "مبيعاتنا في ERP، آخر 12 شهراً")}: <b>{money(row?.our_12m)}</b> {L("SAR", "ريال")}
           {" · "}{L("JASCO share", "حصة جاسكو")}: <b>{ours == null ? "—" : pct(ours)}</b>
+          {bestYearPct(row) != null && (
+            <span className="block text-gray-500" data-testid="market-best">
+              {L("Our best 12 months with this customer", "أفضل 12 شهراً لنا مع هذا العميل")}: <b>{money(row.best_12m)}</b> {L("SAR", "ريال")} ({L("to", "حتى")} {monthName(row.best_12m_end)})
+              {" · "}{L("now", "الآن")} <b>{pct(bestYearPct(row))}</b> {L("of it", "منها")}
+            </span>
+          )}
           {total !== "" && totalNum > 0 && (Number(row?.our_12m) || 0) > totalNum && (
             <span className="block text-rose-600">{L("Our sales are more than this total. The total is probably too low.", "مبيعاتنا أكثر من هذا المجموع. غالباً المجموع منخفض.")}</span>
           )}
