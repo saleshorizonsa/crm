@@ -51,7 +51,7 @@ export function CompetitorsCell({ row, onOpen }) {
   const other = otherPct(row);
   return (
     <div className="relative inline-block" onMouseEnter={(e) => setHover(e.currentTarget.getBoundingClientRect())} onMouseLeave={() => setHover(null)}>
-      <button type="button" onClick={onOpen} data-testid="competitors-cell" className="text-sm text-card-foreground text-left">
+      <button type="button" onClick={onOpen} data-testid="competitors-cell" className="text-sm text-card-foreground text-left whitespace-nowrap max-w-[14rem] truncate">
         <span className="font-medium">{list[0].name}</span> <span className="text-muted-foreground">{pct(list[0].share)}</span>
         {list.length > 1 && <span className="ml-1 text-xs text-blue-600">+{list.length - 1}</span>}
       </button>
