@@ -44,6 +44,13 @@ export function OurShareCell({ row, onOpen }) {
           <span className={b < 50 ? "text-rose-600 font-medium" : ""}>{pct(b)}</span> {L("of best year", "من أفضل سنة")}
         </span>
       )}
+      {b == null && "best_12m" in row && (
+        <span className="text-[11px] text-gray-400 whitespace-nowrap" data-testid="not-in-erp-cell"
+          title={L("No ERP sales are linked to this customer: it has never bought from us, or its ERP code is not matched yet (Settings → ERP data → Match customers).",
+                   "لا توجد مبيعات ERP مرتبطة بهذا العميل: لم يشترِ منا، أو لم يُطابق رمزه في ERP بعد (الإعدادات ← بيانات ERP ← مطابقة العملاء).")}>
+          {L("Not in ERP", "غير موجود في ERP")}
+        </span>
+      )}
     </div>
   );
 }
