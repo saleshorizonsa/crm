@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
-import ForecastChart from "./ForecastChart";
-import { customerDetail, chartPoints, addMonths, modelChoices, modelPlan, modelChartPoints, LINE_MODEL_KEYS } from "../../../../utils/erpForecastView";
+import ForecastChart, { AveragePicker, averageLines } from "./ForecastChart";
+import { customerDetail, chartPoints, addMonths, modelChoices, modelPlan, modelChartPoints, withFlatAverages, LINE_MODEL_KEYS } from "../../../../utils/erpForecastView";
 import { LINE_MODEL_LABELS, PATTERN_LABELS } from "../../../../utils/forecastSimple";
 import { LostAction, ForecastStatusBadge } from "../../../../components/forecastLost/ForecastLost";
 import { Table, Td, SAR, pctText, monthLabel, Btn, Note } from "../../../settings/components/erp/ui";
@@ -193,7 +193,9 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust, back = 24 }) 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const actual = useMemo(() => new Map([...g.past.entries()].map(([m, v]) => [m, v.value])), [g]);
-  const points = useMemo(() => modelChartPoints(actual, choice, dataThrough, back), [actual, choice, dataThrough, back]);
+  const [period, setPeriod] = useState(12);
+  const avg = useMemo(() => withFlatAverages(modelChartPoints(actual, choice, dataThrough, back), period), [actual, choice, dataThrough, back, period]);
+  const points = avg.points;
   const open = adjust?.byGroup?.get(g.group);
   const canUse = adjust && !adjust.locked && !open && g.status;
   const errText = (e) => (e == null ? "—" : `± ${pctText(e, 0)}`);
@@ -217,6 +219,7 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust, back = 24 }) 
         {" · "}{L("Suggested", "المقترح")}: <b>{ml(choice.suggested, L)}</b>
         {" · "}{L("Error is measured on 3-month totals over the last 12 months, one month ahead.", "يُقاس الخطأ على مجاميع 3 أشهر خلال آخر 12 شهراً، شهراً واحداً مقدماً.")}
       </p>
+      <AveragePicker avg={avg} period={period} onPeriod={setPeriod} L={L} testid="erpfc-models-avg" />
       <div style={{ width: "100%", height: 220 }} data-testid="erpfc-models-chart">
         <ResponsiveContainer>
           <LineChart data={points} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
@@ -230,7 +233,7 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust, back = 24 }) 
               <Line key={k} type="monotone" dataKey={k} name={ml(k, L)} stroke={MODEL_COLOURS[k]} strokeWidth={k === choice.suggested ? 3 : 1.5}
                 strokeDasharray={k === (choice.used || "current") ? undefined : "6 4"} dot={false} connectNulls={false} isAnimationActive={false} />
             ))}
-            <Line type="monotone" dataKey="avg12" name={L("12-month average", "متوسط 12 شهراً")} stroke="#db2777" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
+            {averageLines(L)}
           </LineChart>
         </ResponsiveContainer>
       </div>

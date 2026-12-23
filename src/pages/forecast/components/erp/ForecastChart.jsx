@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
 import { ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import { monthLabel, SAR } from "../../../settings/components/erp/ui";
+import { withFlatAverages, AVERAGE_PERIODS } from "../../../../utils/erpForecastView";
 
 /**
  * FORECAST PAGE (Phase A, 21 Dec 2026): actual ERP sales of the last 24 months,
@@ -14,7 +15,42 @@ const short = (x) => {
   return String(Math.round(v));
 };
 
-export default function ForecastChart({ points, L, width, height = 280, unit = "SAR", testid = "erpfc-chart" }) {
+export const AVG_ACTUAL_COLOUR = "#db2777";
+
+/** The two flat average lines (23 Dec 2026): actual over the last N months, forecast over the next N. */
+export function averageLines(L, animate = false) {
+  return [
+    <Line key="avgActual" type="linear" dataKey="avgActual" name={L("Average actual", "متوسط الفعلي")} stroke={AVG_ACTUAL_COLOUR} strokeWidth={2} dot={false} isAnimationActive={animate} connectNulls={false} />,
+    <Line key="avgForecast" type="linear" dataKey="avgForecast" name={L("Average forecast", "متوسط التوقع")} stroke={AVG_ACTUAL_COLOUR} strokeWidth={2} strokeDasharray="8 4" dot={false} isAnimationActive={animate} connectNulls={false} />,
+  ];
+}
+
+/** "Average over 3 · 6 · 12 · 24 months" and what the two lines are. */
+export function AveragePicker({ avg, period, onPeriod, L, fmt = short, unit = "SAR", testid = "erpfc-avg" }) {
+  const u = unit === "SAR" ? L("SAR", "ريال") : unit === "tons" ? L("t", "طن") : "";
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600" data-testid={testid}>
+      <span>{L("Average over", "المتوسط على")}</span>
+      <div className="inline-flex rounded-md border border-gray-300 overflow-hidden" role="group">
+        {AVERAGE_PERIODS.map((n) => (
+          <button key={n} type="button" onClick={() => onPeriod(n)} data-testid={`${testid}-${n}`}
+            className={`px-2 py-0.5 ${period === n ? "bg-pink-600 text-white" : "bg-white text-gray-700"}`}>{n}</button>
+        ))}
+      </div>
+      <span>{L("months", "شهراً")}</span>
+      <span data-testid={`${testid}-text`}>
+        {" · "}{L(`Actual, last ${avg.actualMonths}`, `الفعلي، آخر ${avg.actualMonths}`)}: <b>{avg.actualAvg == null ? "—" : fmt(avg.actualAvg)}</b> {u}{L("/month", "/شهر")}
+        {" → "}{L(`forecast, next ${avg.forecastMonths}`, `التوقع، الـ${avg.forecastMonths} القادمة`)}: <b>{avg.forecastAvg == null ? "—" : fmt(avg.forecastAvg)}</b> {u}{L("/month", "/شهر")}
+        {avg.change != null && <b className={avg.change >= 0 ? "text-emerald-700" : "text-rose-700"}> ({avg.change >= 0 ? "+" : ""}{(avg.change * 100).toFixed(0)}%)</b>}
+      </span>
+    </div>
+  );
+}
+
+export default function ForecastChart({ points: raw, L, width, height = 280, unit = "SAR", testid = "erpfc-chart" }) {
+  const [period, setPeriod] = useState(12);
+  const avg = useMemo(() => withFlatAverages(raw || [], width ? 12 : period), [raw, period, width]);
+  const points = avg.points;
   const body = (
     <ComposedChart data={points} width={width} height={width ? height : undefined} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
       <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
@@ -28,14 +64,16 @@ export default function ForecastChart({ points, L, width, height = 280, unit = "
       <Area type="monotone" dataKey="range" name={L("Likely range", "النطاق المرجّح")} stroke="none" fill="#93c5fd" fillOpacity={0.35} isAnimationActive={!width} connectNulls={false} />
       <Line type="monotone" dataKey="actual" name={L(`Actual, ${unit}`, `الفعلي، ${unit === "SAR" ? "ريال" : "طن"}`)} stroke="#0f172a" strokeWidth={2} dot={false} isAnimationActive={!width} connectNulls={false} />
       <Line type="monotone" dataKey="forecast" name={L(`Forecast, ${unit}`, `التوقع، ${unit === "SAR" ? "ريال" : "طن"}`)} stroke="#2563eb" strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={!width} connectNulls={false} />
-      {/* 12-month moving average (23 Dec 2026): actual, then forecast, averaged over the 12 months up to each point */}
-      <Line type="monotone" dataKey="avg12" name={L("12-month average", "متوسط 12 شهراً")} stroke="#db2777" strokeWidth={2} dot={false} isAnimationActive={!width} connectNulls={false} />
+      {averageLines(L, !width)}
     </ComposedChart>
   );
   if (width) return <div data-testid={testid}>{body}</div>;
   return (
-    <div style={{ width: "100%", height }} data-testid={testid}>
-      <ResponsiveContainer>{body}</ResponsiveContainer>
+    <div className="space-y-1">
+      <AveragePicker avg={avg} period={period} onPeriod={setPeriod} L={L} unit={unit} testid={`${testid}-avg`} />
+      <div style={{ width: "100%", height }} data-testid={testid}>
+        <ResponsiveContainer>{body}</ResponsiveContainer>
+      </div>
     </div>
   );
 }
