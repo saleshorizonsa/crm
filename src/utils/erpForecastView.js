@@ -219,6 +219,23 @@ export function historyByMonth(hist) {
 }
 
 /**
+ * 12-MONTH MOVING AVERAGE (23 Dec 2026): on each point, the average of the 12
+ * months up to and including it, of actual in history and of the forecast
+ * after it (valueOf picks which), so the line runs on through the forecast.
+ * Only months inside the chart count, so it starts at the chart's 12th month;
+ * a point with a missing month in its 12 gets none.
+ */
+export const MOVING_AVERAGE_MONTHS = 12;
+export function withMovingAverage(pts, valueOf, n = MOVING_AVERAGE_MONTHS) {
+  const vals = pts.map(valueOf);
+  return pts.map((p, i) => {
+    if (i < n - 1) return { ...p, avg12: null };
+    const win = vals.slice(i - n + 1, i + 1);
+    return { ...p, avg12: win.some((v) => v == null) ? null : win.reduce((a, v) => a + v, 0) / n };
+  });
+}
+
+/**
  * Chart points: `back` months of actual ending at data_through, then the forecast months with range.
  * actual: Map month → number. forecast: [{ month, value, low, high }].
  */
@@ -237,7 +254,7 @@ export function chartPoints(actual, forecast, dataThrough, back = 24) {
     pts.push({ month: ym(f.month), actual: actual.has(ym(f.month)) ? actual.get(ym(f.month)) : null, forecast: num(f.value),
       range: lo == null || f.high == null ? null : [lo, num(f.high)] });
   });
-  return pts;
+  return withMovingAverage(pts, (p, i) => (p.month <= last ? p.actual : p.forecast));
 }
 
 /**
@@ -458,5 +475,7 @@ export function modelChartPoints(actual, choice, dataThrough, back = 24) {
   }
   // join each model line to the last actual month
   if (back > 0) LINE_MODEL_KEYS.forEach((k) => { pts[back - 1][k] = pts[back - 1].actual; });
-  return pts;
+  // the average follows actual, then the model in the forecast now
+  const used = choice.used || 'current';
+  return withMovingAverage(pts, (p) => (p.month <= last ? p.actual : p[used]));
 }

@@ -230,6 +230,7 @@ function ModelGroup({ customer, g, choice, dataThrough, L, adjust, back = 24 }) 
               <Line key={k} type="monotone" dataKey={k} name={ml(k, L)} stroke={MODEL_COLOURS[k]} strokeWidth={k === choice.suggested ? 3 : 1.5}
                 strokeDasharray={k === (choice.used || "current") ? undefined : "6 4"} dot={false} connectNulls={false} isAnimationActive={false} />
             ))}
+            <Line type="monotone" dataKey="avg12" name={L("12-month average", "متوسط 12 شهراً")} stroke="#db2777" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>
