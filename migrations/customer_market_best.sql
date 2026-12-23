@@ -1,4 +1,4 @@
--- NOT APPLIED. Customers table, 23 Dec 2026: "share of its best year".
+-- APPLIED to production 23 Dec 2026 (on the user's "Yes, apply it"). Customers table, 23 Dec 2026: "share of its best year".
 --
 -- customer_market_for() also returns best_12m / best_12m_end: the customer's
 -- best 12 months in a row of our ERP sales (net, same rules as our_12m: linked
