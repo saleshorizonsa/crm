@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
-import ForecastChart, { AveragePicker, averageLines, monthTickInterval } from "./ForecastChart";
+import ForecastChart, { AveragePicker, averageLines, monthTickInterval, FromYearPicker, historyYears, fromYear } from "./ForecastChart";
 import { customerDetail, chartPoints, addMonths, modelChoices, modelPlan, modelChartPoints, withFlatAverages, LINE_MODEL_KEYS } from "../../../../utils/erpForecastView";
 import { LINE_MODEL_LABELS, PATTERN_LABELS } from "../../../../utils/forecastSimple";
 import { LostAction, ForecastStatusBadge } from "../../../../components/forecastLost/ForecastLost";
@@ -199,7 +199,10 @@ function ModelGroup({ customer, g, choice: runChoice, dataThrough, L, adjust, ba
   const [err, setErr] = useState("");
   const actual = useMemo(() => new Map([...g.past.entries()].map(([m, v]) => [m, v.value])), [g]);
   const [period, setPeriod] = useState("year");
-  const avg = useMemo(() => withFlatAverages(modelChartPoints(actual, choice, dataThrough, back), period), [actual, choice, dataThrough, back, period]);
+  const [from, setFrom] = useState(null);
+  const allPts = useMemo(() => modelChartPoints(actual, choice, dataThrough, back), [actual, choice, dataThrough, back]);
+  const years = useMemo(() => historyYears(allPts), [allPts]);
+  const avg = useMemo(() => withFlatAverages(fromYear(allPts, from), period), [allPts, from, period]);
   const points = avg.points;
   const canUse = adjust && !adjust.locked && !open && g.status;
   const errText = (e) => (e == null ? "—" : `± ${pctText(e, 0)}`);
@@ -223,7 +226,10 @@ function ModelGroup({ customer, g, choice: runChoice, dataThrough, L, adjust, ba
         {" · "}{L("Suggested", "المقترح")}: <b>{ml(choice.suggested, L)}</b>
         {" · "}{L("Error is measured on 3-month totals over the last 12 months, one month ahead.", "يُقاس الخطأ على مجاميع 3 أشهر خلال آخر 12 شهراً، شهراً واحداً مقدماً.")}
       </p>
-      <AveragePicker avg={avg} period={period} onPeriod={setPeriod} L={L} testid="erpfc-models-avg" />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <FromYearPicker years={years} value={from} onChange={setFrom} L={L} testid="erpfc-models-from" />
+        <AveragePicker avg={avg} period={period} onPeriod={setPeriod} L={L} testid="erpfc-models-avg" />
+      </div>
       <div style={{ width: "100%", height: 220 }} data-testid="erpfc-models-chart">
         <ResponsiveContainer>
           <LineChart data={points} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
