@@ -37,7 +37,7 @@ export default function NewVersionNotice() {
   if (!latest || hidden === latest) return null;
   return (
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[1200] flex items-center gap-3 bg-gray-900 text-white text-sm rounded-lg shadow-xl px-4 py-2.5"
-      role="status" data-testid="new-version-notice" dir={language === "ar" ? "rtl" : "ltr"}>
+      role="status" aria-live="polite" data-testid="new-version-notice" dir={language === "ar" ? "rtl" : "ltr"}>
       <span>{L("A new version of the CRM is available.", "يتوفر إصدار جديد من النظام.")}</span>
       <button type="button" onClick={() => window.location.reload()} data-testid="new-version-refresh"
         className="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-500 font-medium">{L("Refresh", "تحديث")}</button>
