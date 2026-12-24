@@ -100,6 +100,18 @@ function AdjustForm({ group, customerName, model, L, onSave, onCancel, direct = 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const guard = useDiscardGuard({ values: { unit, amount, other, reason }, onClose: onCancel, disabled: busy });
+  // 24 Dec 2026: drag the window by its title to see the page behind it.
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const startDrag = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const sx = e.clientX - pos.x; const sy = e.clientY - pos.y;
+    const lim = (v, m) => Math.max(-m, Math.min(m, v));
+    const move = (ev) => setPos({ x: lim(ev.clientX - sx, window.innerWidth / 2), y: lim(ev.clientY - sy, window.innerHeight / 2 - 40) });
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   const mq = model.reduce((a, x) => a + x.qty, 0);
   const mv = model.reduce((a, x) => a + x.value, 0);
   const plan = amount === "" ? null : planChange(model, unit, amount, other === "" ? null : other);
@@ -121,9 +133,11 @@ function AdjustForm({ group, customerName, model, L, onSave, onCancel, direct = 
   const field = "px-2 py-1 text-sm border border-gray-300 rounded-md";
   return createPortal(
     <div className="fixed inset-0 z-[800] flex items-center justify-center p-4" data-testid="erpfc-adjust-dialog" onClick={(e) => e.stopPropagation()}>
-      <div className="absolute inset-0 bg-black/40" data-testid="modal-backdrop" />
-    <div className="relative bg-white rounded-xl shadow-xl w-full max-w-lg p-5 space-y-3 max-h-[90vh] overflow-y-auto" data-testid="erpfc-adjust-form" role="dialog" aria-modal="true" {...guard.armProps}>
-      <div>
+      <div className="absolute inset-0 bg-black/20" data-testid="modal-backdrop" />
+    <div className="relative bg-white rounded-xl shadow-xl w-full max-w-lg p-5 space-y-3 max-h-[90vh] overflow-y-auto" data-testid="erpfc-adjust-form" role="dialog" aria-modal="true" {...guard.armProps}
+      style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}>
+      <div className="cursor-move select-none -mx-5 -mt-5 px-5 pt-5 pb-1" onPointerDown={startDrag} data-testid="erpfc-adjust-drag"
+        title={L("Drag to move", "اسحب للتحريك")}>
         <h3 className="text-base font-semibold text-gray-900">{L("Adjust", "تعديل")} · {customerName} · {group}</h3>
         <p className="text-sm text-gray-600">{L("Model, next 12 months", "النموذج، الأشهر الـ12 القادمة")}: {t1(mq)} {L("tons", "طن")} / {n0(mv)} {L("SAR", "ريال")}</p>
       </div>
