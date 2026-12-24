@@ -70,8 +70,31 @@ export function AveragePicker({ avg, period, onPeriod, L, unit = "SAR", testid =
   );
 }
 
-export default function ForecastChart({ points: raw, L, width, height = 280, unit = "SAR", testid = "erpfc-chart" }) {
+/** Years of history on a chart, oldest first (for the "From" picker). */
+export const historyYears = (pts) => [...new Set((pts || []).filter((p) => p.hist).map((p) => String(p.month).slice(0, 4)))].sort();
+/** The chart's points from Jan of `from` on (null = all); the forecast months always stay. */
+export const fromYear = (pts, from) => (from ? (pts || []).filter((p) => !p.hist || String(p.month).slice(0, 4) >= from) : pts || []);
+
+/** "From: All years · 2021 … 2026" (24 Dec 2026): the chart starts at Jan of the picked year. */
+export function FromYearPicker({ years, value, onChange, L, testid = "erpfc-from" }) {
+  if (!years || years.length < 2) return null;
+  return (
+    <label className="inline-flex items-center gap-1 text-xs text-gray-600">
+      {L("From", "من")}
+      <select className="border border-gray-300 rounded-md px-1.5 py-0.5 text-xs bg-white" value={value || ""}
+        onChange={(e) => onChange(e.target.value || null)} data-testid={testid}>
+        <option value="">{L("All years", "كل السنوات")}</option>
+        {years.map((y) => <option key={y} value={y}>{y}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export default function ForecastChart({ points: all, L, width, height = 280, unit = "SAR", testid = "erpfc-chart" }) {
   const [period, setPeriod] = useState("year");
+  const [from, setFrom] = useState(null);
+  const years = useMemo(() => historyYears(all), [all]);
+  const raw = useMemo(() => fromYear(all, width ? null : from), [all, from, width]);
   const avg = useMemo(() => withFlatAverages(raw || [], width ? "year" : period), [raw, period, width]);
   const points = avg.points;
   const body = (
@@ -93,7 +116,10 @@ export default function ForecastChart({ points: raw, L, width, height = 280, uni
   if (width) return <div data-testid={testid}>{body}</div>;
   return (
     <div className="space-y-1">
-      <AveragePicker avg={avg} period={period} onPeriod={setPeriod} L={L} unit={unit} testid={`${testid}-avg`} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <FromYearPicker years={years} value={from} onChange={setFrom} L={L} testid={`${testid}-from`} />
+        <AveragePicker avg={avg} period={period} onPeriod={setPeriod} L={L} unit={unit} testid={`${testid}-avg`} />
+      </div>
       <div style={{ width: "100%", height }} data-testid={testid}>
         <ResponsiveContainer>{body}</ResponsiveContainer>
       </div>
