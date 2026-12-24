@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import useDiscardGuard from "../../../../hooks/useDiscardGuard";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import ForecastChart, { AveragePicker, averageLines, monthTickInterval, FromYearPicker, historyYears, fromYear } from "./ForecastChart";
 import { customerDetail, chartPoints, addMonths, modelChoices, modelPlan, modelChartPoints, withFlatAverages, LINE_MODEL_KEYS } from "../../../../utils/erpForecastView";
@@ -64,7 +66,7 @@ export default function CustomerDetail({ customer, lines, hist, dataThrough, L, 
                     {adjust.byGroup.get(g.group).status === "approved" ? L("Approved", "معتمد") : L("Waiting", "بانتظار")}: {n0(adjust.byGroup.get(g.group).new_value)}
                   </span>
                 ) : (!adjust.locked && g.status ? (
-                  <Btn kind="link" onClick={() => setEditing((x) => (x === g.group ? null : g.group))} data-testid="erpfc-cust-adjust">{L("Adjust", "تعديل")}</Btn>
+                  <Btn kind="link" onClick={() => setEditing(g.group)} data-testid="erpfc-cust-adjust">{L("Adjust", "تعديل")}</Btn>
                 ) : null)}
               </Td>
             )}
@@ -79,7 +81,7 @@ export default function CustomerDetail({ customer, lines, hist, dataThrough, L, 
       </Table>
       <ModelPanel customer={customer} groups={d.groups} lines={lines} months={months} dataThrough={dataThrough} L={L} adjust={adjust} back={back} />
       {adjust && editing && (
-        <AdjustForm key={editing} group={editing} model={modelMonths(lines, customer.key, editing, months)} L={L}
+        <AdjustForm key={editing} group={editing} customerName={customer.name} model={modelMonths(lines, customer.key, editing, months)} L={L}
           direct={!!adjust.direct && !!modelChoices(lines, customer.key, editing, months)}
           onCancel={() => setEditing(null)}
           onSave={async (plan, reason) => { await adjust.onPropose(customer, editing, plan, reason); setEditing(null); }} />
@@ -89,14 +91,15 @@ export default function CustomerDetail({ customer, lines, hist, dataThrough, L, 
   );
 }
 
-/** Phase B: a new 12-month figure for one customer x product group, with a reason. */
-function AdjustForm({ group, model, L, onSave, onCancel, direct = false }) {
+/** Phase B: a new 12-month figure for one customer x product group, with a reason (a pop-up since 24 Dec 2026). */
+function AdjustForm({ group, customerName, model, L, onSave, onCancel, direct = false }) {
   const [unit, setUnit] = useState("qty");
   const [amount, setAmount] = useState("");
   const [other, setOther] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const guard = useDiscardGuard({ values: { unit, amount, other, reason }, onClose: onCancel, disabled: busy });
   const mq = model.reduce((a, x) => a + x.qty, 0);
   const mv = model.reduce((a, x) => a + x.value, 0);
   const plan = amount === "" ? null : planChange(model, unit, amount, other === "" ? null : other);
@@ -116,11 +119,13 @@ function AdjustForm({ group, model, L, onSave, onCancel, direct = false }) {
     try { await onSave(plan, reason.trim()); } catch (e) { setErr(e.message); setBusy(false); }
   };
   const field = "px-2 py-1 text-sm border border-gray-300 rounded-md";
-  return (
-    <div className="border border-blue-200 bg-white rounded-md p-3 space-y-2" data-testid="erpfc-adjust-form">
-      <div className="text-sm">
-        <span className="font-medium">{L("Adjust", "تعديل")} {group}</span>
-        <span className="text-gray-600"> · {L("model, next 12 months", "النموذج، الأشهر الـ12 القادمة")}: {t1(mq)} {L("tons", "طن")} / {n0(mv)} {L("SAR", "ريال")}</span>
+  return createPortal(
+    <div className="fixed inset-0 z-[800] flex items-center justify-center p-4" data-testid="erpfc-adjust-dialog" onClick={(e) => e.stopPropagation()}>
+      <div className="absolute inset-0 bg-black/40" data-testid="modal-backdrop" />
+    <div className="relative bg-white rounded-xl shadow-xl w-full max-w-lg p-5 space-y-3 max-h-[90vh] overflow-y-auto" data-testid="erpfc-adjust-form" role="dialog" aria-modal="true" {...guard.armProps}>
+      <div>
+        <h3 className="text-base font-semibold text-gray-900">{L("Adjust", "تعديل")} · {customerName} · {group}</h3>
+        <p className="text-sm text-gray-600">{L("Model, next 12 months", "النموذج، الأشهر الـ12 القادمة")}: {t1(mq)} {L("tons", "طن")} / {n0(mv)} {L("SAR", "ريال")}</p>
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <div className="inline-flex rounded-md border border-gray-300 overflow-hidden text-xs" role="group">
@@ -146,11 +151,14 @@ function AdjustForm({ group, model, L, onSave, onCancel, direct = false }) {
         ? L("Spread over the months like the model's own forecast. As a manager, your change applies at once.", "يُوزَّع على الأشهر بنفس شكل توقع النموذج. بصفتك مديراً، يُطبَّق تعديلك فوراً.")
         : L("Spread over the months like the model's own forecast. Your approver is told.", "يُوزَّع على الأشهر بنفس شكل توقع النموذج. يُبلَّغ من يعتمد.")}</p>
       {err && <Note tone="error" data-testid="erpfc-adjust-error">{err}</Note>}
-      <div className="flex gap-2">
+      <div className="flex justify-end gap-2">
+        <Btn kind="secondary" onClick={guard.requestClose} data-testid="erpfc-adjust-cancel">{L("Cancel", "إلغاء")}</Btn>
         <Btn onClick={save} disabled={busy} data-testid="erpfc-adjust-save">{busy ? L("Saving…", "جارٍ الحفظ…") : direct ? L("Apply", "تطبيق") : L("Propose", "اقتراح")}</Btn>
-        <Btn kind="secondary" onClick={onCancel}>{L("Cancel", "إلغاء")}</Btn>
       </div>
     </div>
+      {guard.dialog}
+    </div>,
+    document.body,
   );
 }
 
