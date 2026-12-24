@@ -253,11 +253,24 @@ export function withFlatAverages(pts, period = 12) {
   const mean = (xs) => (xs.length && xs.every((v) => v != null && Number.isFinite(Number(v))) ? xs.reduce((s, v) => s + Number(v), 0) / xs.length : null);
   const actualAvg = mean(a.map((p) => p.actual));
   const forecastAvg = mean(f.map((p) => p.fcValue));
-  const inA = new Set(a.map((p) => p.month));
-  const inF = new Set(f.map((p) => p.month));
+  // 24 Dec 2026: steps every N months across the whole chart, not only the last N. History
+  // blocks count back from data_through (the last block is the last N months, so the
+  // summary figures are unchanged); forecast blocks count forward from its first month.
+  const avgOf = new Map();
+  for (let end = hist.length; end > 0; end -= period) {
+    const blk = hist.slice(Math.max(0, end - period), end);
+    const v = mean(blk.map((p) => p.actual));
+    blk.forEach((p) => avgOf.set(`a${p.month}`, v));
+  }
+  for (let s = 0; s < fut.length; s += period) {
+    const blk = fut.slice(s, s + period);
+    const v = mean(blk.map((p) => p.fcValue));
+    blk.forEach((p) => avgOf.set(`f${p.month}`, v));
+  }
   return {
-    points: pts.map((p) => ({ ...p, avgActual: actualAvg != null && inA.has(p.month) ? actualAvg : null,
-      avgForecast: forecastAvg != null && inF.has(p.month) ? forecastAvg : null })),
+    mode: 'steps',
+    points: pts.map((p) => ({ ...p, avgActual: p.hist ? (avgOf.get(`a${p.month}`) ?? null) : null,
+      avgForecast: !p.hist ? (avgOf.get(`f${p.month}`) ?? null) : null })),
     actualAvg, forecastAvg, actualMonths: a.length, forecastMonths: f.length,
     change: actualAvg && forecastAvg != null ? forecastAvg / actualAvg - 1 : null,
   };

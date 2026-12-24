@@ -28,10 +28,11 @@ export const monthTickInterval = (n) => (n <= 40 ? 2 : n <= 80 ? 5 : 11);
  * The average lines (23 Dec 2026): actual (per year as steps, or over the last
  * N months) and forecast (over the next N months, or all of it per year).
  */
-export function averageLines(L, animate = false, perYear = false) {
+export function averageLines(L, animate = false, mode = null) {
+  const perYear = mode === "year";
   return [
-    <Line key="avgActual" type={perYear ? "stepAfter" : "linear"} dataKey="avgActual" name={perYear ? L("Average per year", "المتوسط لكل سنة") : L("Average actual", "متوسط الفعلي")} stroke={AVG_ACTUAL_COLOUR} strokeWidth={2} dot={false} isAnimationActive={animate} connectNulls={false} />,
-    <Line key="avgForecast" type="linear" dataKey="avgForecast" name={L("Average forecast", "متوسط التوقع")} stroke={AVG_ACTUAL_COLOUR} strokeWidth={2} strokeDasharray="8 4" dot={false} isAnimationActive={animate} connectNulls={false} />,
+    <Line key="avgActual" type={mode ? "stepAfter" : "linear"} dataKey="avgActual" name={perYear ? L("Average per year", "المتوسط لكل سنة") : L("Average actual", "متوسط الفعلي")} stroke={AVG_ACTUAL_COLOUR} strokeWidth={2} dot={false} isAnimationActive={animate} connectNulls={false} />,
+    <Line key="avgForecast" type={mode ? "stepAfter" : "linear"} dataKey="avgForecast" name={L("Average forecast", "متوسط التوقع")} stroke={AVG_ACTUAL_COLOUR} strokeWidth={2} strokeDasharray="8 4" dot={false} isAnimationActive={animate} connectNulls={false} />,
   ];
 }
 
@@ -86,7 +87,7 @@ export default function ForecastChart({ points: raw, L, width, height = 280, uni
       <Area type="monotone" dataKey="range" name={L("Likely range", "النطاق المرجّح")} stroke="none" fill="#93c5fd" fillOpacity={0.35} isAnimationActive={!width} connectNulls={false} />
       <Line type="monotone" dataKey="actual" name={L(`Actual, ${unit}`, `الفعلي، ${unit === "SAR" ? "ريال" : "طن"}`)} stroke="#0f172a" strokeWidth={2} dot={false} isAnimationActive={!width} connectNulls={false} />
       <Line type="monotone" dataKey="forecast" name={L(`Forecast, ${unit}`, `التوقع، ${unit === "SAR" ? "ريال" : "طن"}`)} stroke="#2563eb" strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={!width} connectNulls={false} />
-      {averageLines(L, !width, avg.mode === "year")}
+      {averageLines(L, !width, avg.mode)}
     </ComposedChart>
   );
   if (width) return <div data-testid={testid}>{body}</div>;

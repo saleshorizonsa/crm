@@ -237,7 +237,7 @@ function ModelGroup({ customer, g, choice: runChoice, dataThrough, L, adjust, ba
               <Line key={k} type="monotone" dataKey={k} name={ml(k, L)} stroke={MODEL_COLOURS[k]} strokeWidth={k === choice.suggested ? 3 : 1.5}
                 strokeDasharray={k === (choice.used || "current") ? undefined : "6 4"} dot={false} connectNulls={false} isAnimationActive={false} />
             ))}
-            {averageLines(L, false, avg.mode === "year")}
+            {averageLines(L, false, avg.mode)}
           </LineChart>
         </ResponsiveContainer>
       </div>
