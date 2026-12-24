@@ -10,6 +10,7 @@ import {
 } from "react-router-dom";
 import ScrollToTop from "./components/ScrollToTop";
 import ErrorBoundary from "./components/ErrorBoundary";
+import NewVersionNotice from "./components/NewVersionNotice";
 import AIAssistant from "./components/AIAssistant";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { HomeRedirect } from "./components/HomeRedirect";
@@ -95,6 +96,7 @@ const Routes = () => {
             <CurrencyProvider>
               <DateRangeProvider>
               <ScrollToTop />
+              <NewVersionNotice />
               <PageErrorBoundary>
               <RouterRoutes>
                 {/* Public routes */}
