@@ -372,6 +372,12 @@ export async function withdrawAdjustment(id) {
   if (error) fail(error);
 }
 
+/** Approved → waiting again, by its approver or a director, until the month is locked (migrations/forecast_undo_approval.sql). */
+export async function undoApproval(id) {
+  const { error } = await supabase.rpc('forecast_undo_approval', { p_id: id });
+  if (error) fail(error);
+}
+
 export async function decideAdjustment(id, approve, note) {
   const { data, error } = await supabase.rpc('forecast_decide_adjustment', { p_id: id, p_approve: approve, p_note: note || null });
   if (error) fail(error);

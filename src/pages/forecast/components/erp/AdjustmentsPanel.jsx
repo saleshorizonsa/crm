@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Note, Section, Table, Td, SAR, monthLabel, dayLabel, Btn } from "../../../settings/components/erp/ui";
-import { canDecide, planNew } from "../../../../utils/forecastAdjust";
-import { proposeAdjustment, withdrawAdjustment, decideAdjustment } from "../../../../services/forecastSimpleService";
+import { canDecide, canUndoApproval, planNew } from "../../../../utils/forecastAdjust";
+import { proposeAdjustment, withdrawAdjustment, decideAdjustment, undoApproval } from "../../../../services/forecastSimpleService";
 import NewCustomersList from "./NewCustomersList";
 
 /**
@@ -86,6 +86,11 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
                         <Btn kind="secondary" disabled={!!busy} onClick={() => act(a.id, () => decideAdjustment(a.id, false, note[a.id]))} data-testid="erpfc-adj-reject">{L("Reject", "رفض")}</Btn>
                       </div>
                     </div>
+                  )}
+                  {canUndoApproval(a, me) && !locked && (
+                    <Btn kind="link" className="text-red-700" disabled={!!busy} onClick={() => act(a.id, () => undoApproval(a.id))} data-testid="erpfc-adj-undo"
+                      title={L("Puts it back to waiting: it stops counting until it is approved again. To correct a figure, reject it (or the salesman withdraws it), then enter it again.",
+                        "يعيده إلى الانتظار: لا يُحتسب حتى يُعتمد مجدداً. لتصحيح الرقم، ارفضه (أو يسحبه المندوب) ثم أدخله من جديد.")}>{L("Undo approval", "التراجع عن الاعتماد")}</Btn>
                   )}
                   {/* a waiting change, or a manager's own change that applied at once (Phase C rule in forecast_adjustments_guard) */}
                   {mine && !locked && (a.status === "pending" || (a.status === "approved" && a.decided_by && a.decided_by === a.proposed_by)) && (
