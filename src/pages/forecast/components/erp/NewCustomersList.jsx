@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Note, Table, Td, SAR, dayLabel, Btn } from "../../../settings/components/erp/ui";
 import { newCustomerRows } from "../../../../utils/forecastNewCustomers";
 import { newCustomerSource } from "../../../../services/forecastSimpleService";
@@ -6,7 +6,7 @@ import { newCustomerSource } from "../../../../services/forecastSimpleService";
 /** CRM customers with no ERP sales, each with an Add button (27 Dec 2026, utils/forecastNewCustomers.js). */
 const SHOW = 10;
 
-export default function NewCustomersList({ companyId, runId, users, adjustments, view, inView, userName, locked, onAdd, L }) {
+export default function NewCustomersList({ companyId, runId, users, adjustments, view, inView, userName, ownerDivision, locked, onAdd, L }) {
   const [src, setSrc] = useState({ loading: true });
   const [noDeal, setNoDeal] = useState(false);
   const [q, setQ] = useState("");
@@ -22,7 +22,9 @@ export default function NewCustomersList({ companyId, runId, users, adjustments,
     return () => { alive = false; };
   }, [companyId, runId, ownerKey]);
 
-  const all = useMemo(() => (src.data ? newCustomerRows({ ...src.data, adjustments }).filter((r) => inView(view, r)) : []), [src.data, adjustments, view, inView]);
+  // Most CRM customers have no division of their own: the salesman's division places them.
+  const all = !src.data ? [] : newCustomerRows({ ...src.data, adjustments })
+    .filter((r) => inView(view, { ...r, division_id: r.division_id || ownerDivision?.(r.owner_id) || null }));
   const withDeal = all.filter((r) => r.hasDeal).length;
   const word = q.trim().toLowerCase();
   const rows = all.filter((r) => (noDeal || r.hasDeal || r.added.length > 0) && (!word || `${r.name} ${userName(r.owner_id)}`.toLowerCase().includes(word)));
