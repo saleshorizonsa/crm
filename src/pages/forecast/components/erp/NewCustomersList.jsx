@@ -56,7 +56,7 @@ export default function NewCustomersList({ companyId, runId, users, adjustments,
                   <Td>
                     <div className="font-medium">{r.name}</div>
                     {r.same && <div className="text-xs text-amber-800" data-testid="erpfc-newcust-same">{L(`Same name as ${r.same.name}${r.same.owner ? ` (${r.same.owner})` : ""}, already in the forecast.`, `نفس اسم ${r.same.name}${r.same.owner ? ` (${r.same.owner})` : ""}، موجود في التوقع.`)}</div>}
-                    {r.invoiced && <div className="text-xs text-gray-600">{L("Invoiced in the CRM: it joins the forecast once its ERP invoice is uploaded and matched.", "مفوتر في النظام: يدخل التوقع بعد رفع فاتورة ERP ومطابقتها.")}</div>}
+                    {r.invoiced && !r.same && <div className="text-xs text-gray-600">{L("Invoiced in the CRM: it joins the forecast once its ERP invoice is uploaded and matched.", "مفوتر في النظام: يدخل التوقع بعد رفع فاتورة ERP ومطابقتها.")}</div>}
                     {r.added.map((a) => (
                       <div key={a.id} className="text-xs text-emerald-800" data-testid="erpfc-newcust-added">
                         {a.product_group}: {SAR(a.new_value, 0)} {L("SAR", "ريال")} · {a.status === "approved" ? L("in the forecast", "في التوقع") : L("waiting for approval", "بانتظار الموافقة")}
