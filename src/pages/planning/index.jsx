@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { emitNextStep } from "utils/nextStepBus";
+import useIdleRefresh from "hooks/useIdleRefresh";
 import { useAuth } from "contexts/AuthContext";
 import { supabase } from "lib/supabase";
 import Header from "components/ui/Header";
@@ -1292,6 +1293,8 @@ const PlanningPage = () => {
     fetchPrevMonthSummary();
     setPlanVersion((v) => v + 1);
   }, [fetchPlanningSummary, fetchNextMonthSummary, fetchPrevMonthSummary]);
+  // Back after 15 minutes without activity, no form open (the lists below do the same).
+  useIdleRefresh(refreshPlanData);
 
   // Product-group options, scoped the same way the cards are.
   useEffect(() => {

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { emitNextStep } from "utils/nextStepBus";
 import { supabase } from 'lib/supabase';
 import { useAuth } from 'contexts/AuthContext';
+import useIdleRefresh from 'hooks/useIdleRefresh';
 import { useCurrency } from 'contexts/CurrencyContext';
 import Icon from 'components/AppIcon';
 import SalesmanSelector from 'components/ui/SalesmanSelector';
@@ -119,6 +120,7 @@ export default function FutureOrdersModule({
   useEffect(() => { setRecordOwners([]); }, [company?.id, user?.id]);
   useEffect(() => { fetchTeam(); }, [fetchTeam]);
   useEffect(() => { fetchOrders(); }, [fetchOrders]);
+  useIdleRefresh(fetchOrders);
 
   // The drill-down list: team plus owners of loaded orders. The scope query
   // above keeps using teamMembers.

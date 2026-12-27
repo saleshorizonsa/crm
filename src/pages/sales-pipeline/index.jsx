@@ -6,6 +6,7 @@ import NavigationBreadcrumbs from "../../components/ui/NavigationBreadcrumbs";
 import PipelineFilters from "./components/PipelineFilters";
 import PipelineStage from "./components/PipelineStage";
 import PipelineAnalytics from "./components/PipelineAnalytics";
+import useIdleRefresh from "../../hooks/useIdleRefresh";
 import DealModal from "./components/DealModal";
 import DealsList from "./components/DealsList";
 import LostReasonModal from "./components/LostReasonModal";
@@ -379,7 +380,16 @@ const SalesPipeline = () => {
       loadUsers();
       loadSharedFunnel();
     }
-  }, [company, userProfile?.role]); // Reload when role changes
+  }, [company?.id, userProfile?.role]); // Reload when the company or role changes
+
+  // Back after 15 minutes without activity, no form open: colleagues' changes, in place.
+  useIdleRefresh(() => {
+    if (!company || !userProfile) return;
+    loadDeals();
+    loadContacts();
+    loadUsers();
+    loadSharedFunnel();
+  });
 
   useEffect(() => {
     applyFilters();

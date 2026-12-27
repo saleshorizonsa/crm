@@ -31,6 +31,7 @@ import { dealService } from 'services/supabaseService';
 import { useDuplicateGuard } from 'components/planDuplicates/DuplicateGuard';
 import { withDuplicateReason } from 'utils/planDuplicates';
 import useDiscardGuard from 'hooks/useDiscardGuard';
+import useIdleRefresh from 'hooks/useIdleRefresh';
 
 const DIRECTOR_ROLES = ['director', 'head', 'admin'];
 const TEAM_ROLES     = ['manager', 'supervisor'];
@@ -479,6 +480,7 @@ export default function OpportunitiesModule({
   useEffect(() => { setRecordOwners([]); }, [company?.id, user?.id]);
   useEffect(() => { fetchSupport(); }, [fetchSupport]);
   useEffect(() => { fetchOpportunities(); }, [fetchOpportunities]);
+  useIdleRefresh(() => { fetchOpportunities(); fetchTarget(ownerScope); fetchFunnelAndAchieved(ownerScope); });
 
   // The drill-down list: team plus owners of loaded records. Scope queries above
   // keep using teamMembers.
