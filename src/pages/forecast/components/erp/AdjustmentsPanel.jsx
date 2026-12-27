@@ -102,7 +102,7 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
 }
 
 function NewBusinessForm({ customer, companyId, run, me, owners, groups, months, ownerDivision, userName, L, onDone }) {
-  const [f, setF] = useState({ name: customer?.name || "", group: groups[0] || "", owner: customer?.owner_id || (owners.includes(me?.id) ? me.id : (owners[0] || "")), start: months[0] || "", qty: "", value: "", reason: "" });
+  const [f, setF] = useState({ name: customer?.name || "", group: groups.length === 1 ? groups[0] : "", owner: customer?.owner_id || (owners.includes(me?.id) ? me.id : (owners[0] || "")), start: months[0] || "", qty: "", value: "", reason: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const box = useRef(null);
@@ -136,6 +136,7 @@ function NewBusinessForm({ customer, companyId, run, me, owners, groups, months,
           <input className={field} value={f.name} onChange={set("name")} readOnly={!!customer} data-testid="erpfc-adj-new-name" /></label>
         <label className="text-xs text-gray-600 flex flex-col gap-1">{L("Product group", "مجموعة المنتجات")}
           <select className={field} value={f.group} onChange={set("group")} data-testid="erpfc-adj-new-group">
+            {groups.length !== 1 && <option value="">{L("Choose…", "اختر…")}</option>}
             {groups.map((g) => <option key={g} value={g}>{g}</option>)}
           </select></label>
         <label className="text-xs text-gray-600 flex flex-col gap-1">{L("Salesman", "المندوب")}

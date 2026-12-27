@@ -56,12 +56,16 @@ export function historyBack(actual, dataThrough, min = 24) {
   return Math.max(min, (ly - fy) * 12 + (lm - fm) + 1);
 }
 
-/** Sum of actual for the `n` months ending at `through` ("yyyy-MM"), and how many of them have data. */
-export function actualWindow(actual, through, n = 12) {
+/**
+ * Sum of actual for the `n` months ending at `through` ("yyyy-MM"), and how many of them are loaded.
+ * `isLoaded(month)`: is that ERP month uploaded? A loaded month with no sales counts, as 0 (a salesman
+ * or division does not sell every month). Without it, only months with an entry count.
+ */
+export function actualWindow(actual, through, n = 12, isLoaded = null) {
   let total = 0; let months = 0;
   for (let i = 0; i < n; i += 1) {
     const k = addMonths(through, -i);
-    if (actual.has(k)) { total += actual.get(k); months += 1; }
+    if (actual.has(k)) { total += actual.get(k); months += 1; } else if (isLoaded && isLoaded(k)) months += 1;
   }
   return { total, months };
 }
