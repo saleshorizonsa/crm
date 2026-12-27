@@ -143,6 +143,16 @@ export function canDecide(adj, me, users) {
 }
 
 /**
+ * May `me` put this approved adjustment back to waiting? Its approver, or a director / admin
+ * (forecast_undo_approval decides). Not one's own change that applied at once: that has Withdraw.
+ */
+export function canUndoApproval(adj, me) {
+  if (!adj || adj.status !== 'approved' || !me?.id) return false;
+  if (adj.proposed_by === me.id && adj.decided_by === me.id) return false;
+  return ['admin', 'director'].includes(me.role) || adj.decided_by === me.id;
+}
+
+/**
  * What changed between two forecasts (lines of the same view), over the target
  * months both cover: totals and the customers that moved most.
  */
