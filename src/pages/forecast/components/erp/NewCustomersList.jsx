@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { Note, Table, Td, SAR, dayLabel, Btn } from "../../../settings/components/erp/ui";
+import { Note, Table, Td, SAR, dayLabel, monthLabel, Btn } from "../../../settings/components/erp/ui";
 import { newCustomerRows } from "../../../../utils/forecastNewCustomers";
 import { newCustomerSource } from "../../../../services/forecastSimpleService";
 
-/** CRM customers with no ERP sales, each with an Add button (27 Dec 2026, utils/forecastNewCustomers.js). */
+/** CRM customers with no forecast line, new or returning, each with an Add button (27 Dec 2026, utils/forecastNewCustomers.js). */
 const SHOW = 10;
 
-export default function NewCustomersList({ companyId, runId, users, adjustments, view, inView, userName, ownerDivision, locked, onAdd, L }) {
+export default function NewCustomersList({ companyId, runId, dataThrough, users, adjustments, view, inView, userName, ownerDivision, locked, onAdd, L }) {
   const [src, setSrc] = useState({ loading: true });
   const [noDeal, setNoDeal] = useState(false);
   const [q, setQ] = useState("");
@@ -23,7 +23,7 @@ export default function NewCustomersList({ companyId, runId, users, adjustments,
   }, [companyId, runId, ownerKey]);
 
   // Most CRM customers have no division of their own: the salesman's division places them.
-  const all = !src.data ? [] : newCustomerRows({ ...src.data, adjustments })
+  const all = !src.data ? [] : newCustomerRows({ ...src.data, adjustments, dataThrough })
     .filter((r) => inView(view, { ...r, division_id: r.division_id || ownerDivision?.(r.owner_id) || null }));
   const withDeal = all.filter((r) => r.hasDeal).length;
   const word = q.trim().toLowerCase();
@@ -33,9 +33,9 @@ export default function NewCustomersList({ companyId, runId, users, adjustments,
     <div className="border border-gray-200 rounded-md p-3 space-y-2" data-testid="erpfc-newcust">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-sm font-medium">{L("New customers, no sales yet", "عملاء جدد بلا مبيعات بعد")}</div>
-          <p className="text-xs text-gray-600">{L("CRM customers with no ERP invoice, so the forecast has no line for them. Their deals are not counted; Add puts your own figure in the forecast.",
-            "عملاء في النظام بلا فاتورة ERP، لذلك لا يظهرون في التوقع. لا تُحسب صفقاتهم؛ زر إضافة يضع رقمك في التوقع.")}</p>
+          <div className="text-sm font-medium">{L("New and returning customers", "عملاء جدد وعائدون")}</div>
+          <p className="text-xs text-gray-600">{L("CRM customers with no ERP invoice, or buying again after a year or more, so the forecast has no line for them. Their deals are not counted; Add puts your own figure in the forecast.",
+            "عملاء في النظام بلا فاتورة ERP، أو عادوا للشراء بعد سنة أو أكثر، لذلك لا يظهرون في التوقع. لا تُحسب صفقاتهم؛ زر إضافة يضع رقمك في التوقع.")}</p>
         </div>
         <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(SHOW); }} placeholder={L("Search customer or salesman", "ابحث عن عميل أو مندوب")}
           className="px-2 py-1 text-sm border border-gray-300 rounded-md" data-testid="erpfc-newcust-search" />
@@ -56,7 +56,9 @@ export default function NewCustomersList({ companyId, runId, users, adjustments,
                   <Td>
                     <div className="font-medium">{r.name}</div>
                     {r.same && <div className="text-xs text-amber-800" data-testid="erpfc-newcust-same">{L(`Same name as ${r.same.name}${r.same.owner ? ` (${r.same.owner})` : ""}, already in the forecast.`, `نفس اسم ${r.same.name}${r.same.owner ? ` (${r.same.owner})` : ""}، موجود في التوقع.`)}</div>}
-                    {r.invoiced && !r.same && <div className="text-xs text-gray-600">{L("Invoiced in the CRM: it joins the forecast once its ERP invoice is uploaded and matched.", "مفوتر في النظام: يدخل التوقع بعد رفع فاتورة ERP ومطابقتها.")}</div>}
+                    {r.returning && <div className="text-xs text-blue-800" data-testid="erpfc-newcust-returning">{L(`Returning customer: last ERP sale ${monthLabel(r.returning.last)}.`, `عميل عائد: آخر بيع في ERP ${monthLabel(r.returning.last)}.`)}</div>}
+                    {r.returning?.elsewhere && <div className="text-xs text-amber-800" data-testid="erpfc-newcust-elsewhere">{L(`Its CRM invoice of ${monthLabel(r.returning.elsewhere)} is not under this customer in the ERP. It may be under another ERP customer, already in the forecast: check before adding.`, `فاتورته في النظام لشهر ${monthLabel(r.returning.elsewhere)} ليست تحت هذا العميل في ERP. قد تكون تحت عميل ERP آخر موجود في التوقع: تحقق قبل الإضافة.`)}</div>}
+                    {r.invoiced && !r.same && !r.returning?.elsewhere && <div className="text-xs text-gray-600">{L("Invoiced in the CRM: it joins the forecast once its ERP invoice is uploaded and matched.", "مفوتر في النظام: يدخل التوقع بعد رفع فاتورة ERP ومطابقتها.")}</div>}
                     {r.added.map((a) => (
                       <div key={a.id} className="text-xs text-emerald-800" data-testid="erpfc-newcust-added">
                         {a.product_group}: {SAR(a.new_value, 0)} {L("SAR", "ريال")} · {a.status === "approved" ? L("in the forecast", "في التوقع") : L("waiting for approval", "بانتظار الموافقة")}
@@ -67,7 +69,7 @@ export default function NewCustomersList({ companyId, runId, users, adjustments,
                   <Td>{r.created ? dayLabel(r.created) : "—"}</Td>
                   <Td right>{r.openDeals || "—"}</Td>
                   <Td right>{r.openDeals ? SAR(r.openValue, 0) : "—"}</Td>
-                  <Td>{!locked && !r.same && <Btn kind="secondary" onClick={() => onAdd(r)} data-testid="erpfc-newcust-add">{r.added.length ? L("Add another group", "إضافة مجموعة أخرى") : L("Add", "إضافة")}</Btn>}</Td>
+                  <Td>{!locked && !r.same && !r.returning?.elsewhere && <Btn kind="secondary" onClick={() => onAdd(r)} data-testid="erpfc-newcust-add">{r.added.length ? L("Add another group", "إضافة مجموعة أخرى") : L("Add", "إضافة")}</Btn>}</Td>
                 </tr>
               ))}
             </Table>
