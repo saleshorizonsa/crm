@@ -7,7 +7,8 @@ import { customerDetail, chartPoints, addMonths, modelChoices, modelPlan, modelC
 import { LINE_MODEL_LABELS, PATTERN_LABELS } from "../../../../utils/forecastSimple";
 import { LostAction, ForecastStatusBadge } from "../../../../components/forecastLost/ForecastLost";
 import { Table, Td, SAR, pctText, monthLabel, Btn, Note } from "../../../settings/components/erp/ui";
-import { modelMonths, planChange } from "../../../../utils/forecastAdjust";
+import { modelMonths, planChange, splitMonths } from "../../../../utils/forecastAdjust";
+import { MonthSplit, splitError, useDrag } from "./MonthSplit";
 
 /**
  * FORECAST PAGE (Phase A, 21 Dec 2026): one customer opened from the customer
@@ -97,21 +98,12 @@ function AdjustForm({ group, customerName, model, L, onSave, onCancel, direct = 
   const [amount, setAmount] = useState("");
   const [other, setOther] = useState("");
   const [reason, setReason] = useState("");
+  const [typed, setTyped] = useState({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const guard = useDiscardGuard({ values: { unit, amount, other, reason }, onClose: onCancel, disabled: busy });
+  const guard = useDiscardGuard({ values: { unit, amount, other, reason, typed }, onClose: onCancel, disabled: busy });
   // 24 Dec 2026: drag the window by its title to see the page behind it.
-  const [pos, setPos] = useState({ x: 0, y: 0 });
-  const startDrag = (e) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const sx = e.clientX - pos.x; const sy = e.clientY - pos.y;
-    const lim = (v, m) => Math.max(-m, Math.min(m, v));
-    const move = (ev) => setPos({ x: lim(ev.clientX - sx, window.innerWidth / 2), y: lim(ev.clientY - sy, window.innerHeight / 2 - 40) });
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
+  const drag = useDrag();
   const mq = model.reduce((a, x) => a + x.qty, 0);
   const mv = model.reduce((a, x) => a + x.value, 0);
   const plan = amount === "" ? null : planChange(model, unit, amount, other === "" ? null : other);
@@ -126,17 +118,19 @@ function AdjustForm({ group, customerName, model, L, onSave, onCancel, direct = 
         : L("Enter the new 12-month figure.", "أدخل رقم الأشهر الـ12 الجديد."));
       return;
     }
+    const split = splitMonths(plan, typed);
+    if (split.error) { setErr(splitError(split, L)); return; }
     if (reason.trim().length < 5) { setErr(L("Give a reason (at least 5 characters).", "اذكر السبب (5 أحرف على الأقل).")); return; }
     setBusy(true);
-    try { await onSave(plan, reason.trim()); } catch (e) { setErr(e.message); setBusy(false); }
+    try { await onSave({ ...plan, months: split.months }, reason.trim()); } catch (e) { setErr(e.message); setBusy(false); }
   };
   const field = "px-2 py-1 text-sm border border-gray-300 rounded-md";
   return createPortal(
     <div className="fixed inset-0 z-[800] flex items-center justify-center p-4" data-testid="erpfc-adjust-dialog" onClick={(e) => e.stopPropagation()}>
       <div className="absolute inset-0 bg-black/20" data-testid="modal-backdrop" />
     <div className="relative bg-white rounded-xl shadow-xl w-full max-w-lg p-5 space-y-3 max-h-[90vh] overflow-y-auto" data-testid="erpfc-adjust-form" role="dialog" aria-modal="true" {...guard.armProps}
-      style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}>
-      <div className="cursor-move select-none -mx-5 -mt-5 px-5 pt-5 pb-1" onPointerDown={startDrag} data-testid="erpfc-adjust-drag"
+      style={drag.style}>
+      <div className="cursor-move select-none -mx-5 -mt-5 px-5 pt-5 pb-1" onPointerDown={drag.start} data-testid="erpfc-adjust-drag"
         title={L("Drag to move", "اسحب للتحريك")}>
         <h3 className="text-base font-semibold text-gray-900">{L("Adjust", "تعديل")} · {customerName} · {group}</h3>
         <p className="text-sm text-gray-600">{L("Model, next 12 months", "النموذج، الأشهر الـ12 القادمة")}: {t1(mq)} {L("tons", "طن")} / {n0(mv)} {L("SAR", "ريال")}</p>
@@ -159,11 +153,12 @@ function AdjustForm({ group, customerName, model, L, onSave, onCancel, direct = 
             {mv > 0 ? ` (${plan.new_value >= mv ? "+" : "−"}${pctText(Math.abs(plan.new_value - mv) / mv, 0)})` : ""}</span>
         )}
       </div>
+      <MonthSplit plan={plan} typed={typed} onTyped={setTyped} L={L} />
       <label className="text-xs text-gray-600 flex flex-col gap-1">{L("Reason", "السبب")}
         <input className={field} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L("e.g. customer confirmed a bigger project; plant shut for 3 months", "مثال: العميل أكد مشروعاً أكبر؛ توقف المصنع 3 أشهر")} data-testid="erpfc-adjust-reason" /></label>
       <p className="text-xs text-gray-500">{direct
-        ? L("Spread over the months like the model's own forecast. As a manager, your change applies at once.", "يُوزَّع على الأشهر بنفس شكل توقع النموذج. بصفتك مديراً، يُطبَّق تعديلك فوراً.")
-        : L("Spread over the months like the model's own forecast. Your approver is told.", "يُوزَّع على الأشهر بنفس شكل توقع النموذج. يُبلَّغ من يعتمد.")}</p>
+        ? L("Unless you split it, it is spread over the months like the model's own forecast. As a manager, your change applies at once.", "ما لم توزّعه بنفسك، يُوزَّع على الأشهر بنفس شكل توقع النموذج. بصفتك مديراً، يُطبَّق تعديلك فوراً.")
+        : L("Unless you split it, it is spread over the months like the model's own forecast. Your approver is told.", "ما لم توزّعه بنفسك، يُوزَّع على الأشهر بنفس شكل توقع النموذج. يُبلَّغ من يعتمد.")}</p>
       {err && <Note tone="error" data-testid="erpfc-adjust-error">{err}</Note>}
       <div className="flex justify-end gap-2">
         <Btn kind="secondary" onClick={guard.requestClose} data-testid="erpfc-adjust-cancel">{L("Cancel", "إلغاء")}</Btn>

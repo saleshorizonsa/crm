@@ -378,6 +378,12 @@ export async function undoApproval(id) {
   if (error) fail(error);
 }
 
+/** New months for an adjustment, its total unchanged (migrations/forecast_adjustment_months.sql). */
+export async function setAdjustmentMonths(id, months) {
+  const { error } = await supabase.rpc('forecast_set_adjustment_months', { p_id: id, p_months: months });
+  if (error) fail(error);
+}
+
 export async function decideAdjustment(id, approve, note) {
   const { data, error } = await supabase.rpc('forecast_decide_adjustment', { p_id: id, p_approve: approve, p_note: note || null });
   if (error) fail(error);

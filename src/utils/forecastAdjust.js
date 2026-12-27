@@ -45,6 +45,12 @@ function spread(total, weights, d) {
   const parts = weights.map((w) => (sum > 0 ? Math.max(0, w) / sum : 1 / weights.length));
   const out = parts.map((p) => round(total * p, d));
   if (out.length) out[out.length - 1] = round(total - out.slice(0, -1).reduce((a, x) => a + x, 0), d);
+  const last = out[out.length - 1];
+  if (last < 0) { // a last month of 0 cannot take a negative rounding: the largest month does
+    out[out.length - 1] = 0;
+    const at = out.indexOf(Math.max(...out));
+    out[at] = round(out[at] + last, d);
+  }
   return out;
 }
 
@@ -89,6 +95,59 @@ export function planNew(months, startMonth, qty, value) {
   const qs = spread(q, use.map(() => 1), 3);
   const vs = spread(v, use.map(() => 1), 2);
   return { model_qty: 0, model_value: 0, new_qty: round(q, 3), new_value: round(v, 2), months: use.map((m, i) => ({ month: m, qty: qs[i], value: vs[i] })) };
+}
+
+/**
+ * SPLIT BY MONTH (27 Dec 2026): a plan's months with some typed by the user. The totals
+ * (new_qty, new_value) never change: a typed month is a share of the total, in tons or SAR,
+ * the other unit following it; the months left empty share the rest, in their own shape
+ * (evenly when they have none). typed: { [month]: { unit: 'qty'|'value', v } }.
+ * → { months } or { error: 'bad'|'over'|'short', left_qty, left_value }.
+ */
+export function splitMonths(plan, typed = {}) {
+  const base = plan?.months || [];
+  const Q = num(plan?.new_qty); const V = num(plan?.new_value);
+  const given = new Map();
+  for (const m of base) {
+    const t = typed[m.month];
+    if (!t || String(t.v).trim() === '') continue;
+    const x = Number(t.v);
+    const of = t.unit === 'qty' ? Q : V;
+    if (!Number.isFinite(x) || x < 0 || (x > 0 && !(of > 0))) return { error: 'bad', left_qty: 0, left_value: 0 };
+    given.set(m.month, of > 0 ? x / of : 0);
+  }
+  if (!given.size) return { months: base };
+  const left = 1 - [...given.values()].reduce((a, x) => a + x, 0);
+  const free = base.filter((m) => !given.has(m.month));
+  const small = Math.abs(left * Q) < 0.0005 && Math.abs(left * V) < 0.5;
+  if (!small && left < 0) return { error: 'over', left_qty: left * Q, left_value: left * V };
+  if (!small && !free.length) return { error: 'short', left_qty: left * Q, left_value: left * V };
+  const rest = small ? 0 : left;
+  const unit = (key, total, d) => {
+    const w = free.reduce((a, m) => a + Math.max(0, num(m[key])), 0);
+    const out = base.map((m) => round(total * (given.has(m.month) ? given.get(m.month)
+      : rest * (w > 0 ? Math.max(0, num(m[key])) / w : 1 / free.length)), d));
+    // the rounding goes on the largest month, an untyped one when it can
+    const pool = base.map((m, i) => i).filter((i) => out[i] > 0);
+    const own = pool.filter((i) => !given.has(base[i].month));
+    const at = (own.length ? own : pool).reduce((b, i) => (b < 0 || out[i] > out[b] ? i : b), -1);
+    if (at >= 0) out[at] = round(out[at] + total - out.reduce((a, x) => a + x, 0), d);
+    return out;
+  };
+  const qs = unit('qty', Q, 3); const vs = unit('value', V, 2);
+  return { months: base.map((m, i) => ({ month: m.month, qty: qs[i], value: vs[i] })) };
+}
+
+/**
+ * May `me` change the months of this adjustment (the total stays)? Waiting: its proposer or
+ * whoever can approve it. Approved: its approver, or a director / admin. The database decides
+ * (forecast_set_adjustment_months).
+ */
+export function canEditMonths(adj, me, users) {
+  if (!adj || !me?.id || adj.locked_run_id) return false;
+  if (adj.status === 'pending') return adj.proposed_by === me.id || canDecide(adj, me, users);
+  if (adj.status === 'approved') return ['admin', 'director'].includes(me.role) || adj.decided_by === me.id;
+  return false;
 }
 
 /**

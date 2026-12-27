@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Note, Section, Table, Td, SAR, monthLabel, dayLabel, Btn } from "../../../settings/components/erp/ui";
-import { canDecide, canUndoApproval, planNew } from "../../../../utils/forecastAdjust";
-import { proposeAdjustment, withdrawAdjustment, decideAdjustment, undoApproval } from "../../../../services/forecastSimpleService";
+import { canDecide, canEditMonths, canUndoApproval, planNew, splitMonths } from "../../../../utils/forecastAdjust";
+import { MonthSplit, MonthsDialog, splitError } from "./MonthSplit";
+import { proposeAdjustment, withdrawAdjustment, decideAdjustment, undoApproval, setAdjustmentMonths } from "../../../../services/forecastSimpleService";
 import NewCustomersList from "./NewCustomersList";
 
 /**
@@ -20,6 +21,7 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
   const [note, setNote] = useState({});
   // false, true (blank form) or a row of the new-customers list (form filled from it)
   const [adding, setAdding] = useState(false);
+  const [monthsOf, setMonthsOf] = useState(null); // the adjustment whose months are open
   const STATUS = { pending: L("Waiting for approval", "بانتظار الموافقة"), approved: L("Approved", "معتمد"), rejected: L("Rejected", "مرفوض") };
 
   const shown = useMemo(() => (adjustments || []).filter((a) => inView(view, a)), [adjustments, view, inView]);
@@ -43,6 +45,10 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
       )}
       <NewCustomersList companyId={companyId} runId={run.id} dataThrough={run.data_through} users={users} adjustments={adjustments} view={view} inView={inView}
         userName={userName} ownerDivision={ownerDivision} locked={locked} onAdd={setAdding} L={L} />
+      {monthsOf && (
+        <MonthsDialog key={monthsOf.id} adj={monthsOf} canEdit={!locked && canEditMonths(monthsOf, me, users)} L={L} onClose={() => setMonthsOf(null)}
+          onSave={async (m) => { await setAdjustmentMonths(monthsOf.id, m); setMonthsOf(null); await onChanged(); }} />
+      )}
       <div className="text-xs text-gray-600" data-testid="erpfc-adj-counts">
         {L(`${count("pending")} waiting · ${count("approved")} approved · ${count("rejected")} rejected`, `${count("pending")} بانتظار · ${count("approved")} معتمد · ${count("rejected")} مرفوض`)}
       </div>
@@ -66,7 +72,10 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
                 <Td>{a.product_group}</Td>
                 <Td>{userName(a.owner_id)}</Td>
                 <Td right className="text-gray-600">{a.kind === "new" ? "—" : <>{n0(a.model_value)}<div className="text-xs">{t1(a.model_qty)} {L("t", "طن")}</div></>}</Td>
-                <Td right className="font-medium">{n0(a.new_value)}<div className="text-xs font-normal text-gray-600">{t1(a.new_qty)} {L("t", "طن")}</div></Td>
+                <Td right className="font-medium">{n0(a.new_value)}<div className="text-xs font-normal text-gray-600">{t1(a.new_qty)} {L("t", "طن")}</div>
+                  {(a.months || []).length > 0 && (
+                    <Btn kind="link" onClick={() => setMonthsOf(a)} data-testid="erpfc-adj-months">{!locked && canEditMonths(a, me, users) ? L("Change months", "تغيير الأشهر") : L("See months", "عرض الأشهر")}</Btn>
+                  )}</Td>
                 <Td className="text-xs text-gray-700 max-w-[18rem]">
                   {a.reason}
                   <div className="text-gray-500">{L("by", "بواسطة")} {userName(a.proposed_by)} · {dayLabel(a.proposed_at)}</div>
@@ -110,6 +119,8 @@ function NewBusinessForm({ customer, companyId, run, me, owners, groups, months,
   const [f, setF] = useState({ name: customer?.name || "", group: groups.length === 1 ? groups[0] : "", owner: customer?.owner_id || (owners.includes(me?.id) ? me.id : (owners[0] || "")), start: months[0] || "", qty: "", value: "", reason: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [typed, setTyped] = useState({});
+  const plan = Number(f.qty) > 0 && Number(f.value) > 0 ? planNew(months, f.start, f.qty, f.value) : null;
   const box = useRef(null);
   useEffect(() => { if (customer) box.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [customer]);
   const ownerList = f.owner && !owners.includes(f.owner) ? [f.owner, ...owners] : owners;
@@ -122,12 +133,14 @@ function NewBusinessForm({ customer, companyId, run, me, owners, groups, months,
     if (f.reason.trim().length < 5) { setErr(L("Give a reason (at least 5 characters).", "اذكر السبب (5 أحرف على الأقل).")); return; }
     const p = planNew(months, f.start, f.qty, f.value);
     if (p.error) { setErr(L("Choose a start month inside the forecast.", "اختر شهر بداية داخل التوقع.")); return; }
+    const split = splitMonths(p, typed);
+    if (split.error) { setErr(splitError(split, L)); return; }
     setBusy(true);
     try {
       await proposeAdjustment({
         company_id: companyId, run_month: String(run.run_month).slice(0, 10), kind: "new", customer_key: null,
         customer_name: f.name.trim(), contact_id: customer?.id || null, product_group: f.group.trim(), owner_id: f.owner || null, division_id: customer?.division_id || (ownerDivision && ownerDivision(f.owner)) || null,
-        new_qty: p.new_qty, new_value: p.new_value, months: p.months, reason: f.reason.trim(),
+        new_qty: p.new_qty, new_value: p.new_value, months: split.months, reason: f.reason.trim(),
       });
       await onDone();
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
@@ -157,9 +170,10 @@ function NewBusinessForm({ customer, companyId, run, me, owners, groups, months,
         <label className="text-xs text-gray-600 flex flex-col gap-1">{L("SAR, to the end of the 12 months", "الريال حتى نهاية الأشهر الـ12")}
           <input type="number" min="0" step="any" className={field} value={f.value} onChange={set("value")} data-testid="erpfc-adj-new-value" /></label>
       </div>
+      <MonthSplit plan={plan} typed={typed} onTyped={setTyped} L={L} />
       <label className="text-xs text-gray-600 flex flex-col gap-1">{L("Reason", "السبب")}
         <input className={field} value={f.reason} onChange={set("reason")} placeholder={L("e.g. signed supply contract, tender won", "مثال: عقد توريد موقّع، مناقصة مكسوبة")} data-testid="erpfc-adj-new-reason" /></label>
-      <p className="text-xs text-gray-500">{L("Spread evenly from the first month to the end of the forecast. Your approver is told.", "يُوزَّع بالتساوي من أول شهر حتى نهاية التوقع. يُبلَّغ من يعتمد.")}</p>
+      <p className="text-xs text-gray-500">{L("Unless you split it, it is spread evenly from the first month to the end of the forecast. Your approver is told.", "ما لم توزّعه بنفسك، يُوزَّع بالتساوي من أول شهر حتى نهاية التوقع. يُبلَّغ من يعتمد.")}</p>
       {err && <Note tone="error" data-testid="erpfc-adj-new-error">{err}</Note>}
       <Btn onClick={save} disabled={busy} data-testid="erpfc-adj-new-save">{busy ? L("Saving…", "جارٍ الحفظ…") : L("Propose", "اقتراح")}</Btn>
     </div>
