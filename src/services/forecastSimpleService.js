@@ -350,7 +350,7 @@ export async function historyForMe(companyId, fromMonth, beforeMonth = null) {
 
 /** Everyone of the company with their supervisor (for "who may approve"); [] when not readable. */
 export async function orgUsers(companyId) {
-  const { data, error } = await supabase.from('users').select('id, full_name, email, role, supervisor_id, is_active').eq('company_id', companyId);
+  const { data, error } = await supabase.from('users').select('id, full_name, email, role, supervisor_id, is_active, sales_division_id').eq('company_id', companyId);
   if (error) return [];
   return data || [];
 }
@@ -478,4 +478,28 @@ export async function createTargets(rows) {
   const { data, error } = await supabase.from('sales_targets').insert(rows).select('id');
   if (error) fail(error);
   return data || [];
+}
+
+/**
+ * Forecast page → "New customers, no sales yet" (27 Dec 2026): what
+ * utils/forecastNewCustomers:newCustomerRows needs. Row-level security decides whose
+ * customers and deals come back; forecast_missing_reasons says which have no ERP sales.
+ */
+export async function newCustomerSource(companyId, runId, ownerIds) {
+  const contactsOf = (ids) => all(() => supabase.from('contacts')
+    .select('id, company_name, first_name, last_name, owner_id, division_id, created_at, forecast_lost_at').in('owner_id', ids).order('id'));
+  const [parts, deals] = await Promise.all([
+    Promise.all(chunk(ownerIds, 100).map(contactsOf)),
+    all(() => supabase.from('deals').select('id, contact_id, stage, amount, is_invoiced, invoiced_at')
+      .eq('company_id', companyId).not('contact_id', 'is', null).order('id')),
+  ]);
+  const contacts = parts.flat();
+  const answers = await Promise.all(chunk(contacts.map((c) => c.id), 300)
+    .map((ids) => supabase.rpc('forecast_missing_reasons', { p_run: runId, p_contacts: ids })));
+  const reasons = new Map();
+  answers.forEach(({ data, error }) => {
+    if (error) fail(error);
+    (data || []).forEach((r) => reasons.set(r.contact_id, { reason: r.reason, otherName: r.other_name, otherOwner: r.other_owner }));
+  });
+  return { contacts, deals, reasons };
 }
