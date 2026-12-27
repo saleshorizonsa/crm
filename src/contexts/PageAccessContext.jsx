@@ -1,13 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { supabase } from "lib/supabase";
 import { useAuth } from "contexts/AuthContext";
+import useIdleRefresh from "hooks/useIdleRefresh";
 import { computeAccess, DEFAULT_ACCESS, PAGE_ACCESS_CHANGED } from "utils/pageAccess";
 
 /**
  * The signed-in user's page access (utils/pageAccess.js), read ONCE at sign-in
- * and again when the admin saves (PAGE_ACCESS_CHANGED). Every navigation in
- * the menu is a full page load, so a change reaches everyone else on their
- * next page.
+ * and again when the admin saves (PAGE_ACCESS_CHANGED). A change reaches
+ * everyone else when they return after 15 minutes without activity
+ * (hooks/useIdleRefresh) or reload the page.
  *
  * DEGRADES TO TODAY. A failed read — the table missing, a policy refusing —
  * is treated as "no rows", which is exactly how the app behaves without this
@@ -18,11 +19,14 @@ const PageAccessContext = createContext(null);
 export function PageAccessProvider({ children }) {
   const { user, userProfile, company } = useAuth();
   const role = userProfile?.role || null;
+  // Whether there IS a profile, not which object it is: a re-read of the same
+  // profile must not show the spinner and take the page (and its forms) away.
+  const hasProfile = !!userProfile;
   const [rows, setRows] = useState([]);
   const [ready, setReady] = useState(false);
 
   const load = useCallback(async () => {
-    if (!user?.id || !company?.id) { setRows([]); setReady(!!userProfile || !user); return; }
+    if (!user?.id || !company?.id) { setRows([]); setReady(hasProfile || !user); return; }
     try {
       const { data, error } = await supabase
         .from("user_page_permissions")
@@ -41,9 +45,10 @@ export function PageAccessProvider({ children }) {
     } finally {
       setReady(true);
     }
-  }, [user?.id, company?.id, userProfile]);
+  }, [user?.id, company?.id, hasProfile]);
 
   useEffect(() => { setReady(false); load(); }, [load]);
+  useIdleRefresh(load);
   useEffect(() => {
     const onChange = () => load();
     window.addEventListener(PAGE_ACCESS_CHANGED, onChange);

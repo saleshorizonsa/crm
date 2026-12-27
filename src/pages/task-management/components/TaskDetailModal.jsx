@@ -62,7 +62,7 @@ const TaskDetailModal = ({
       });
     }
     setErrors({});
-  }, [task, user]);
+  }, [task, user?.id]);
 
   // Load assignable users based on current user's role
   useEffect(() => {

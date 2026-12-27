@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { emitNextStep } from "utils/nextStepBus";
 import { supabase } from 'lib/supabase';
 import { useAuth } from 'contexts/AuthContext';
+import useIdleRefresh from 'hooks/useIdleRefresh';
 import Icon from 'components/AppIcon';
 import CustomerDetailDrawer from './CustomerDetailDrawer';
 import AddCustomerModal from './AddCustomerModal';
@@ -493,6 +494,8 @@ export default function CustomerMaster({
   useEffect(() => {
     fetchStats();
   }, [fetchStats]);
+  // Not while customers are ticked for a bulk assignment.
+  useIdleRefresh(() => { if (selected.size === 0) { fetchCustomers(); fetchStats(); } });
 
   useEffect(() => {
     if (canAssign) fetchSalesmen();

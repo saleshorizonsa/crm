@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { settingsService } from "../services/supabaseService";
@@ -6,6 +6,8 @@ import { checkExpiredLeads } from "../utils/leadExpiryCheck";
 import { checkPlanDeadlines } from "../utils/deadlineCheck";
 import { checkForecastVariance } from "../utils/forecastVarianceCheck";
 import { clearSavedRanges } from "../utils/dateRangeStorage";
+import { keepIfSame, needsProfile } from "../utils/authIdentity";
+import useIdleRefresh from "../hooks/useIdleRefresh";
 
 const AuthContext = createContext({});
 
@@ -24,6 +26,15 @@ export const AuthProvider = ({ children }) => {
   const [company, setCompany] = useState(null);
   const [loading, setLoading] = useState(true);
   const [availableCompanies, setAvailableCompanies] = useState([]);
+  // Whose profile is loaded / being loaded. Refs, because the auth listener
+  // below is registered once and would only ever see the first render's state.
+  const profileOf = useRef(null);
+  const profileLoading = useRef(null);
+  const ensureProfile = async (userId) => {
+    if (!needsProfile(userId, profileOf.current, profileLoading.current)) return;
+    profileLoading.current = userId;
+    try { await loadUserProfile(userId); } finally { if (profileLoading.current === userId) profileLoading.current = null; }
+  };
 
   // On login / company load, move any lead that has sat 3+ days with no contact
   // out of the Funnel and into Future Orders. Throttled to once per 6h per
@@ -210,7 +221,8 @@ export const AuthProvider = ({ children }) => {
         return;
       }
 
-      setUserProfile(profile);
+      profileOf.current = userId;
+      setUserProfile((prev) => keepIfSame(prev, profile));
 
       // Load company list for switcher (admin/director only — background, non-blocking)
       loadAvailableCompanies(profile.role, profile.id);
@@ -233,9 +245,9 @@ export const AuthProvider = ({ children }) => {
           ]);
 
           if (companyResult.data) {
-            setCompany(companyResult.data);
+            setCompany((prev) => keepIfSame(prev, companyResult.data));
           } else if (profile.company) {
-            setCompany(profile.company);
+            setCompany((prev) => keepIfSame(prev, profile.company));
           } else {
             // Load first available company
             const { data: companies } = await supabase
@@ -257,7 +269,7 @@ export const AuthProvider = ({ children }) => {
             );
           }
         } else if (profile.company) {
-          setCompany(profile.company);
+          setCompany((prev) => keepIfSame(prev, profile.company));
           // Load settings in background
           settingsService.getUserSettings(userId).then(({ data: settings }) => {
             if (settings?.preferred_currency) {
@@ -275,7 +287,7 @@ export const AuthProvider = ({ children }) => {
           ]);
 
           if (companiesResult.data?.[0]) {
-            setCompany(companiesResult.data[0]);
+            setCompany((prev) => keepIfSame(prev, companiesResult.data[0]));
           }
           if (
             !settingsResult.error &&
@@ -289,7 +301,7 @@ export const AuthProvider = ({ children }) => {
         }
       } else {
         // Regular users - company is from profile, just load settings in background
-        setCompany(profile.company);
+        setCompany((prev) => keepIfSame(prev, profile.company));
         settingsService.getUserSettings(userId).then(({ data: settings }) => {
           if (settings?.preferred_currency) {
             localStorage.setItem(
@@ -320,6 +332,7 @@ export const AuthProvider = ({ children }) => {
       console.error("Error loading user profile:", error);
       // If there's any other error loading profile, clear the state
       // The user might need to re-authenticate
+      profileOf.current = null;
       setUserProfile(null);
       setCompany(null);
       setLoading(false);
@@ -329,9 +342,9 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     // Check initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
+      setUser((prev) => keepIfSame(prev, session?.user ?? null));
       if (session?.user) {
-        loadUserProfile(session.user.id);
+        ensureProfile(session.user.id);
       } else {
         setLoading(false);
       }
@@ -352,7 +365,7 @@ export const AuthProvider = ({ children }) => {
       ) {
         // Just update user without reloading profile
         if (session?.user) {
-          setUser(session.user);
+          setUser((prev) => keepIfSame(prev, session.user));
         }
         return;
       }
@@ -365,6 +378,7 @@ export const AuthProvider = ({ children }) => {
         // it). Clearing here is what guarantees a saved period never outlives
         // the session it was chosen in.
         clearSavedRanges();
+        profileOf.current = null;
         setUser(null);
         setUserProfile(null);
         setCompany(null);
@@ -372,18 +386,23 @@ export const AuthProvider = ({ children }) => {
         return;
       }
 
-      // For SIGNED_IN, load the profile
+      // For SIGNED_IN, load the profile — once per person. Supabase sends
+      // SIGNED_IN every time the browser tab comes back into view, not only at
+      // sign-in. This used to test `userProfile` from the first render, which is
+      // always null here, so every tab switch reloaded the profile and rebuilt
+      // the page, closing open forms (fixed 27 Dec 2026).
       if (event === "SIGNED_IN" && session?.user) {
-        setUser(session.user);
-        // Only load profile if we don't already have one for this user
-        if (!userProfile || userProfile.id !== session.user.id) {
-          loadUserProfile(session.user.id);
-        }
+        setUser((prev) => keepIfSame(prev, session.user));
+        ensureProfile(session.user.id);
       }
     });
 
     return () => subscription.unsubscribe();
   }, []); // No dependencies - only run once
+
+  // A changed role, company or deactivation still arrives without a reload:
+  // re-read after 15 minutes without activity, never over an open form.
+  useIdleRefresh(() => { if (user?.id) loadUserProfile(user.id); });
 
   const signIn = async (email, password) => {
     try {
@@ -415,6 +434,7 @@ export const AuthProvider = ({ children }) => {
     }
 
     // Always clear local state regardless of Supabase signOut result
+    profileOf.current = null;
     setUser(null);
     setUserProfile(null);
     setCompany(null);
