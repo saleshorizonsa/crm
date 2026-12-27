@@ -276,7 +276,9 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
     return monthRows(fcMonths, actual, run.data_through).map((x) => ({ ...x, qty: qty.get(x.month) || 0, newCustomers: nc.get(x.month) }));
   }, [run, fcMonths, actual]);
   const done = useMemo(() => soFar(rows), [rows]);
-  const last12 = useMemo(() => (run && actual ? actualWindow(actual, through, 12) : null), [run, actual, through]);
+  // Months loaded = the company's ERP months; a scoped user cannot read those, and the run already covers them.
+  const last12 = useMemo(() => (run && actual ? actualWindow(actual, through, 12, (m) => scoped || !!state.actual?.has(m)) : null),
+    [run, actual, through, scoped, state.actual]);
   const levels = useMemo(() => (detail ? levelTotals(vLines, detail.backtest) : []), [detail, vLines]);
   const customers = useMemo(() => customerRows(vLines), [vLines]);
   const err = useMemo(() => (bt ? (bt.model_wape == null ? null : Number(bt.model_wape)) : (detail && view.level === "company" && !scoped ? companyError(detail.backtest) : null)), [bt, detail, view, scoped]);
