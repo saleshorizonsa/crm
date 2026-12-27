@@ -490,7 +490,7 @@ export async function newCustomerSource(companyId, runId, ownerIds) {
     .select('id, company_name, first_name, last_name, owner_id, division_id, created_at, forecast_lost_at').in('owner_id', ids).order('id'));
   const [parts, deals] = await Promise.all([
     Promise.all(chunk(ownerIds, 100).map(contactsOf)),
-    all(() => supabase.from('deals').select('id, contact_id, stage, amount, is_invoiced, invoiced_at')
+    all(() => supabase.from('deals').select('id, contact_id, stage, amount, is_invoiced, invoiced_at, is_imported, invoice_date, closed_at, created_at')
       .eq('company_id', companyId).not('contact_id', 'is', null).order('id')),
   ]);
   const contacts = parts.flat();
@@ -499,7 +499,7 @@ export async function newCustomerSource(companyId, runId, ownerIds) {
   const reasons = new Map();
   answers.forEach(({ data, error }) => {
     if (error) fail(error);
-    (data || []).forEach((r) => reasons.set(r.contact_id, { reason: r.reason, otherName: r.other_name, otherOwner: r.other_owner }));
+    (data || []).forEach((r) => reasons.set(r.contact_id, { reason: r.reason, lastMonth: r.last_month, otherName: r.other_name, otherOwner: r.other_owner }));
   });
   return { contacts, deals, reasons };
 }

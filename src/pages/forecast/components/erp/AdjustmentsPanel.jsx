@@ -41,7 +41,7 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
         <NewBusinessForm key={adding.id || "blank"} customer={adding.id ? adding : null} companyId={companyId} run={run} me={me} owners={owners} groups={groups} months={months} ownerDivision={ownerDivision} userName={userName} L={L}
           onDone={async () => { setAdding(false); await onChanged(); }} />
       )}
-      <NewCustomersList companyId={companyId} runId={run.id} users={users} adjustments={adjustments} view={view} inView={inView}
+      <NewCustomersList companyId={companyId} runId={run.id} dataThrough={run.data_through} users={users} adjustments={adjustments} view={view} inView={inView}
         userName={userName} ownerDivision={ownerDivision} locked={locked} onAdd={setAdding} L={L} />
       <div className="text-xs text-gray-600" data-testid="erpfc-adj-counts">
         {L(`${count("pending")} waiting · ${count("approved")} approved · ${count("rejected")} rejected`, `${count("pending")} بانتظار · ${count("approved")} معتمد · ${count("rejected")} مرفوض`)}
