@@ -9,6 +9,7 @@ import {
 import {
   next12Months, applyAdjustments, changesSince, previousLocked, lockDue, lockedHistory,
 } from "../../../utils/forecastAdjust";
+import { groupChoices, ownerChoices } from "../../../utils/forecastNewCustomers";
 import { listBatches, batchMonths, companyUsers } from "../../../services/erpService";
 import {
   pickRun, actualByMonth, actualWindow, historyBack, monthRows, soFar, customerRows, companyError, addMonths,
@@ -324,18 +325,19 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const due = useMemo(() => (phaseB && !scoped ? lockDue(base.batches, base.runs) : { due: false }), [phaseB, scoped, base.batches, base.runs]);
   const changes = useMemo(() => (prevData ? changesSince(vLines, prevData.lines.filter((l) => inView(view, l))) : null), [prevData, vLines, view]);
   const history = useMemo(() => (phaseB && !scoped ? lockedHistory(base.runs, base.actual || new Map(), lockedAdj) : []), [phaseB, scoped, base.runs, base.actual, lockedAdj]);
-  const owners = useMemo(() => {
-    const ids = new Set(allLevels.filter((e) => e.level === "salesman" && e.id).map((e) => e.id));
-    if (me?.id && (scoped || ["salesman", "supervisor", "manager"].includes(me.role))) ids.add(me.id);
-    return [...ids];
-  }, [allLevels, me, scoped]);
-  const groupNames = useMemo(() => [...new Set((detail?.lines || []).map((l) => l.product_group || "(none)"))].sort(), [detail]);
+  const owners = useMemo(() => ownerChoices(allLevels.filter((e) => e.level === "salesman" && e.id).map((e) => e.id), base.org, me, scoped),
+    [allLevels, base.org, me, scoped]);
+  const groupNames = useMemo(() => groupChoices((detail?.lines || []).map((l) => l.product_group || "(none)"), scoped), [detail, scoped]);
   const openByKG = useMemo(() => {
     const m = new Map();
     adj.rows.filter((a) => a.kind === "change" && a.status !== "rejected").forEach((a) => m.set(`${a.customer_key}\u0001${a.product_group}`, a));
     return m;
   }, [adj.rows]);
-  const ownerDivision = (o) => attrib?.ownerDivisions?.get?.(o)?.id || null;
+  // A scoped user has no attribution map: the person's own division comes from the users list.
+  const ownerDivision = (o) => {
+    const own = (base.org || []).find((u) => u.id === o)?.sales_division_id;
+    return attrib?.ownerDivisions?.get?.(o)?.id || (own && base.divisions?.[own] ? own : null);
+  };
   const propose = async (customer, group, plan, reason, chosenModel = null) => {
     const base0 = (detail?.lines || []).find((l) => l.customer_key === customer.key && (l.product_group || "(none)") === group);
     await proposeAdjustment({

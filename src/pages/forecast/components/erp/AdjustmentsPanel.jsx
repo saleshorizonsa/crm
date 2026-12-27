@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Note, Section, Table, Td, SAR, monthLabel, dayLabel, Btn } from "../../../settings/components/erp/ui";
 import { canDecide, planNew } from "../../../../utils/forecastAdjust";
 import { proposeAdjustment, withdrawAdjustment, decideAdjustment } from "../../../../services/forecastSimpleService";
+import NewCustomersList from "./NewCustomersList";
 
 /**
  * FORECAST PAGE, PHASE B (21 Dec 2026): the month's adjustments — a salesman
@@ -17,6 +18,7 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [note, setNote] = useState({});
+  // false, true (blank form) or a row of the new-customers list (form filled from it)
   const [adding, setAdding] = useState(false);
   const STATUS = { pending: L("Waiting for approval", "بانتظار الموافقة"), approved: L("Approved", "معتمد"), rejected: L("Rejected", "مرفوض") };
 
@@ -36,9 +38,11 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
       {locked && <Note tone="info" data-testid="erpfc-adj-locked">{L("This month's forecast is locked: its adjustments can no longer change.", "توقع هذا الشهر مقفل: لا يمكن تغيير تعديلاته.")}</Note>}
       {err && <Note tone="error" data-testid="erpfc-adj-error">{err}</Note>}
       {adding && !locked && (
-        <NewBusinessForm companyId={companyId} run={run} me={me} owners={owners} groups={groups} months={months} ownerDivision={ownerDivision} userName={userName} L={L}
+        <NewBusinessForm key={adding.id || "blank"} customer={adding.id ? adding : null} companyId={companyId} run={run} me={me} owners={owners} groups={groups} months={months} ownerDivision={ownerDivision} userName={userName} L={L}
           onDone={async () => { setAdding(false); await onChanged(); }} />
       )}
+      <NewCustomersList companyId={companyId} runId={run.id} users={users} adjustments={adjustments} view={view} inView={inView}
+        userName={userName} ownerDivision={ownerDivision} locked={locked} onAdd={setAdding} L={L} />
       <div className="text-xs text-gray-600" data-testid="erpfc-adj-counts">
         {L(`${count("pending")} waiting · ${count("approved")} approved · ${count("rejected")} rejected`, `${count("pending")} بانتظار · ${count("approved")} معتمد · ${count("rejected")} مرفوض`)}
       </div>
@@ -97,10 +101,13 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
   );
 }
 
-function NewBusinessForm({ companyId, run, me, owners, groups, months, ownerDivision, userName, L, onDone }) {
-  const [f, setF] = useState({ name: "", group: groups[0] || "", owner: owners.includes(me?.id) ? me.id : (owners[0] || ""), start: months[0] || "", qty: "", value: "", reason: "" });
+function NewBusinessForm({ customer, companyId, run, me, owners, groups, months, ownerDivision, userName, L, onDone }) {
+  const [f, setF] = useState({ name: customer?.name || "", group: groups[0] || "", owner: customer?.owner_id || (owners.includes(me?.id) ? me.id : (owners[0] || "")), start: months[0] || "", qty: "", value: "", reason: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const box = useRef(null);
+  useEffect(() => { if (customer) box.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [customer]);
+  const ownerList = f.owner && !owners.includes(f.owner) ? [f.owner, ...owners] : owners;
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const save = async () => {
     setErr("");
@@ -114,7 +121,7 @@ function NewBusinessForm({ companyId, run, me, owners, groups, months, ownerDivi
     try {
       await proposeAdjustment({
         company_id: companyId, run_month: String(run.run_month).slice(0, 10), kind: "new", customer_key: null,
-        customer_name: f.name.trim(), product_group: f.group.trim(), owner_id: f.owner || null, division_id: (ownerDivision && ownerDivision(f.owner)) || null,
+        customer_name: f.name.trim(), contact_id: customer?.id || null, product_group: f.group.trim(), owner_id: f.owner || null, division_id: customer?.division_id || (ownerDivision && ownerDivision(f.owner)) || null,
         new_qty: p.new_qty, new_value: p.new_value, months: p.months, reason: f.reason.trim(),
       });
       await onDone();
@@ -122,18 +129,18 @@ function NewBusinessForm({ companyId, run, me, owners, groups, months, ownerDivi
   };
   const field = "px-2 py-1 text-sm border border-gray-300 rounded-md";
   return (
-    <div className="border border-blue-200 bg-blue-50/40 rounded-md p-3 space-y-2" data-testid="erpfc-adj-new-form">
+    <div className="border border-blue-200 bg-blue-50/40 rounded-md p-3 space-y-2" data-testid="erpfc-adj-new-form" ref={box}>
       <div className="text-sm font-medium">{L("New business: a customer or project the forecast does not know", "أعمال جديدة: عميل أو مشروع لا يعرفه التوقع")}</div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         <label className="text-xs text-gray-600 flex flex-col gap-1">{L("Customer or project", "العميل أو المشروع")}
-          <input className={field} value={f.name} onChange={set("name")} data-testid="erpfc-adj-new-name" /></label>
+          <input className={field} value={f.name} onChange={set("name")} readOnly={!!customer} data-testid="erpfc-adj-new-name" /></label>
         <label className="text-xs text-gray-600 flex flex-col gap-1">{L("Product group", "مجموعة المنتجات")}
           <select className={field} value={f.group} onChange={set("group")} data-testid="erpfc-adj-new-group">
             {groups.map((g) => <option key={g} value={g}>{g}</option>)}
           </select></label>
         <label className="text-xs text-gray-600 flex flex-col gap-1">{L("Salesman", "المندوب")}
           <select className={field} value={f.owner} onChange={set("owner")} data-testid="erpfc-adj-new-owner">
-            {owners.map((o) => <option key={o} value={o}>{userName(o)}</option>)}
+            {ownerList.map((o) => <option key={o} value={o}>{userName(o)}</option>)}
           </select></label>
         <label className="text-xs text-gray-600 flex flex-col gap-1">{L("First month of sales", "أول شهر مبيعات")}
           <select className={field} value={f.start} onChange={set("start")} data-testid="erpfc-adj-new-start">
