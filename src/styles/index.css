@@ -129,7 +129,10 @@ body.rtl {
 @media print {
   html[data-side-menu] body { padding-left: 0; padding-right: 0; }
 }
-.side-menu-scroll { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
+/* A 4px bar with no arrows; none at all beside the icons, which it would push aside. */
+.side-menu-scroll::-webkit-scrollbar { width: 4px; }
+.side-menu-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 4px; }
+[data-mode="slim"] .side-menu-scroll { scrollbar-width: none; }
 .menu-drawer-list a { height: 2.75rem; }
 
 /* View-only users (28 Dec 2026): controls that only change data. See utils/viewOnly.js. */
