@@ -1,6 +1,6 @@
 -- ============================================================================
 -- users_director_companies — a director sees the people of all their companies.
--- Written 2026-12-28. NOT APPLIED anywhere yet.
+-- Written 2026-12-28. Applied on CRM TEST only; NOT APPLIED on the live database.
 --
 -- WHY: users_select_own_and_company shows a director only the people of their
 -- main company (users.company_id). A director with more companies ticked in
