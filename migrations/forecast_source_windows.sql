@@ -1,6 +1,6 @@
 -- ============================================================================
 -- forecast_source_windows — the forecast reads the ERP lines one year at a time.
--- NOT APPLIED. Written 2026-12-28. Needs forecast_phase1, forecast_phase_b and
+-- Applied on CRM TEST only; NOT APPLIED on the live database. Written 2026-12-28. Needs forecast_phase1, forecast_phase_b and
 -- forecast_history_fast (all applied).
 --
 -- WHY: every page of 1,000 rows of forecast_source_months() totals ALL the

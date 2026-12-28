@@ -113,7 +113,11 @@ export async function importFile({ companyId, fileName, lines, headerMap, onProg
   }
   onProgress({ done, total: lines.length, stage: 'totals' });
   const { data: fin, error: fe } = await supabase.rpc('erp_finish_batch', { p_batch: batch.id });
-  if (fe) fail(fe);
+  if (fe) {
+    // The lines are in but the batch has no totals: take it out, so "nothing was kept" is true.
+    await supabase.from('erp_import_batches').delete().eq('id', batch.id);
+    fail(fe);
+  }
   const finished = Array.isArray(fin) ? fin[0] : fin;
   const inserted = finished?.row_count || 0;
   if (inserted === 0) {
