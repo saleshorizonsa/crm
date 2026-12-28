@@ -188,7 +188,7 @@ export function StrategyControl({ contactId, compact = false, onChanged }) {
         disabled={!allowed}
         title={allowed ? (strategy ? t("strategy.change") : t("strategy.set")) : t("strategy.setByManager")}
         onClick={() => setOpen(true)}
-        data-testid="strategy-edit"
+        data-edit data-testid="strategy-edit"
         className={`text-[11px] ${allowed ? "text-blue-600 hover:underline" : "text-gray-300 cursor-not-allowed"}`}
       >
         {compact ? "✎" : (strategy ? t("strategy.change") : t("strategy.set"))}

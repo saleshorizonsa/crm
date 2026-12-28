@@ -33,7 +33,7 @@ export function OurShareCell({ row, onOpen }) {
   const b = bestYearPct(row);
   return (
     <div className="flex flex-col items-start gap-0.5">
-      <button type="button" onClick={onOpen} title={tip} data-testid="market-share-cell"
+      <button type="button" onClick={onOpen} title={tip} data-edit={v == null ? true : undefined} data-testid="market-share-cell"
         className={v == null ? "text-xs text-blue-600 hover:underline" : `inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${shareColour(v)}`}>
         {v == null ? L("Set", "إدخال") : pct(v)}
       </button>

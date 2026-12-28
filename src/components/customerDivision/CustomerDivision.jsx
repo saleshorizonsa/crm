@@ -147,7 +147,7 @@ export function CustomerDivisionControl({ contact, companyId, compact = false, o
           disabled={!allowed}
           title={allowed ? (divisionId ? t("custDivision.change") : t("custDivision.set")) : t("custDivision.setByManager")}
           onClick={() => setOpen(true)}
-          data-testid="customer-division-edit"
+          data-edit data-testid="customer-division-edit"
           className={`text-[11px] ${allowed ? "text-blue-600 hover:underline" : "text-gray-300 cursor-not-allowed"}`}
         >
           {compact ? "✎" : (divisionId ? t("custDivision.change") : t("custDivision.set"))}
