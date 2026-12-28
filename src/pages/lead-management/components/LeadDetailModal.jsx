@@ -655,7 +655,7 @@ const LeadDetailModal = ({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={handleDelete}
+                  data-edit onClick={handleDelete}
                   disabled={isDeleting}
                   className={`gap-1.5 ${confirmDelete ? "text-red-600 bg-red-50" : "text-gray-500"}`}
                 >
@@ -686,7 +686,7 @@ const LeadDetailModal = ({
                       <Button
                         type="button"
                         size="sm"
-                        onClick={handleConvert}
+                        data-edit onClick={handleConvert}
                         disabled={converting}
                         className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600"
                       >
@@ -707,7 +707,7 @@ const LeadDetailModal = ({
                     <Button
                       type="button"
                       size="sm"
-                      onClick={handleConvert}
+                      data-edit onClick={handleConvert}
                       className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600"
                     >
                       <Icon name="UserCheck" size={13} />
@@ -726,7 +726,7 @@ const LeadDetailModal = ({
                 {isConverted ? "Close" : "Cancel"}
               </Button>
               {!isConverted && tab !== "timeline" && tab !== "history" && (
-                <Button type="submit" size="sm" disabled={isSaving} className="gap-1.5">
+                <Button data-edit type="submit" size="sm" disabled={isSaving} className="gap-1.5">
                   {isSaving
                     ? <><Icon name="Loader2" size={13} className="animate-spin" />Saving…</>
                     : <><Icon name="Check" size={13} />{isNew ? "Add Lead" : "Save"}</>}

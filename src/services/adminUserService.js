@@ -58,7 +58,7 @@ export async function adminUpdateUser({ userId, fullName, password }) {
  * @param {string} [p.supervisorId]  "reports to"
  * @returns {Promise<{data: object|null, error: string|null}>}
  */
-export async function adminCreateUser({ fullName, email, password, role, companyId, supervisorId }) {
+export async function adminCreateUser({ fullName, email, password, role, companyId, companyIds, supervisorId }) {
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData?.session?.access_token;
   if (!token) return { data: null, error: "Your session has expired. Please sign in again." };
@@ -71,7 +71,7 @@ export async function adminCreateUser({ fullName, email, password, role, company
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ fullName, email, password, role, companyId, supervisorId: supervisorId || null }),
+      body: JSON.stringify({ fullName, email, password, role, companyId, companyIds, supervisorId: supervisorId || null }),
     });
   } catch (e) {
     return { data: null, error: "Could not reach the server. Check your connection and try again." };

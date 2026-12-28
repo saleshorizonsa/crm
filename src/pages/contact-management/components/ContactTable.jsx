@@ -370,7 +370,7 @@ const ContactTable = ({
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={() => onEdit(contact)}
+                      data-edit onClick={() => onEdit(contact)}
                       className="h-8 w-8"
                       title={t("common.edit")}
                     >

@@ -142,7 +142,7 @@ const Header = ({
       : []),
     // A standalone page rather than an Admin Dashboard tab: /admin-dashboard is
     // admin-only, and the people who reassign records are Sales Managers.
-    ...(["manager", "director", "head", "admin"].includes(userProfile?.role)
+    ...(["manager", "director", "head", "admin"].includes(userProfile?.role) && !userProfile?.is_read_only
       ? [{ label: "Reassign Records", path: "/reassign-records", icon: "ArrowLeftRight" }]
       : []),
     { label: t("nav.tasks"), path: "/task-management", icon: "ListTodo" },
@@ -213,6 +213,7 @@ const Header = ({
     }
   };
 
+  const viewOnlyLabel = language === "ar" ? "للعرض فقط" : "View only";
   const currentPath = window.location?.pathname;
   // Highlight "More" when the current page lives inside its dropdown (e.g. Tasks)
   const moreIsActive = secondaryItems?.some((item) => currentPath === item?.path);
@@ -262,6 +263,14 @@ const Header = ({
               </h1>
             </div>
           </button>
+
+          {userProfile?.is_read_only && (
+            <span data-testid="view-only-label" title={viewOnlyLabel}
+              className="flex items-center gap-1 px-2 py-1 mx-2 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium whitespace-nowrap">
+              <Icon name="Eye" size={13} />
+              <span className="hidden sm:inline">{viewOnlyLabel}</span>
+            </span>
+          )}
 
           {/* Desktop Navigation */}
           <nav className={`hidden lg:flex items-center space-x-1 ${isRTL ? "mr-8" : "ml-8"}`}>
@@ -377,7 +386,9 @@ const Header = ({
                     {userProfile?.full_name || "Loading..."}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {userProfile?.role
+                    {userProfile?.is_read_only
+                      ? viewOnlyLabel
+                      : userProfile?.role
                       ? capitalize(userProfile.role)
                       : "Loading..."}
                   </p>

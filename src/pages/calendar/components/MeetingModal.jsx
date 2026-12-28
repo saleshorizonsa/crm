@@ -383,7 +383,7 @@ const MeetingModal = ({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={handleDelete}
+                    data-edit onClick={handleDelete}
                     disabled={isDeleting}
                     className={`gap-1.5 ${confirmDel ? "text-red-600 bg-red-50" : "text-gray-500"}`}
                   >
@@ -403,7 +403,7 @@ const MeetingModal = ({
             </div>
             <div className="flex items-center gap-2">
               <Button variant="outline" type="button" onClick={guard.requestClose} size="sm">{t("common.cancel")}</Button>
-              <Button type="submit" size="sm" disabled={isSaving} className="gap-1.5">
+              <Button data-edit type="submit" size="sm" disabled={isSaving} className="gap-1.5">
                 {isSaving
                   ? <><Icon name="Loader2" size={13} className="animate-spin" />{t("common.saving")}</>
                   : <><Icon name="CalendarCheck" size={13} />{meeting ? t("common.save") : t("calendarPage.schedule")}</>}

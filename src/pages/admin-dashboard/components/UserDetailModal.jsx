@@ -7,6 +7,7 @@ import {
   companyService,
 } from "../../../services/supabaseService";
 import AdminAccountActions from "./AdminAccountActions";
+import ViewOnlyAccess from "./ViewOnlyAccess";
 import useDiscardGuard from "../../../hooks/useDiscardGuard";
 
 const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
@@ -24,7 +25,8 @@ const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
   // Session 52b: X / Escape ask before an unsaved edit (organisation, name or
   // password) is thrown away.
   const [accountUnsaved, setAccountUnsaved] = useState(false);
-  const guard = useDiscardGuard({ values: { formData, accountUnsaved }, onClose, disabled: loading });
+  const [companiesUnsaved, setCompaniesUnsaved] = useState(false);
+  const guard = useDiscardGuard({ values: { formData, accountUnsaved, companiesUnsaved }, onClose, disabled: loading });
 
   useEffect(() => {
     if (editing) {
@@ -130,7 +132,9 @@ const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
     },
   };
 
-  const config = roleConfig[user.role] || roleConfig.agent;
+  const config = user.is_read_only
+    ? { color: "#b45309", icon: "Eye", label: "View only" }
+    : roleConfig[user.role] || roleConfig.agent;
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -192,7 +196,7 @@ const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
                 <h3 className="font-semibold text-base text-gray-900">
                   Organization Details
                 </h3>
-                {!editing ? (
+                {user.is_read_only ? null : !editing ? (
                   <Button
                     variant="outline"
                     size="sm"
@@ -250,7 +254,9 @@ const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
                     />
                   ) : (
                     <div className="px-3 py-2.5 bg-gray-50 border border-gray-200 rounded text-sm text-gray-900">
-                      {user.role === "admin" || user.role === "director"
+                      {user.is_read_only
+                        ? "Selected companies (below)"
+                        : user.role === "admin" || user.role === "director"
                         ? "All Companies"
                         : user.company?.name || "N/A"}
                     </div>
@@ -292,6 +298,9 @@ const UserDetailModal = ({ user, onClose, onUpdate, onRefresh }) => {
                 </div>
               </div>
             </div>
+
+            {/* View only: which companies. Renders for admins only */}
+            <ViewOnlyAccess user={user} onSaved={onRefresh} onDirtyChange={setCompaniesUnsaved} />
 
             {/* Edit Name / Set Password — renders for admins only */}
             <AdminAccountActions

@@ -109,7 +109,7 @@ export default function CustomerMaster({
 }) {
   const { user, userProfile } = useAuth();
   const role = userProfile?.role;
-  const canAssign = ['manager', 'supervisor', 'admin', 'director'].includes(role);
+  const canAssign = ['manager', 'supervisor', 'admin', 'director'].includes(role) && !userProfile?.is_read_only;
   const { data: forecast } = useCustomerForecast(adminCompany?.id);
   const forecastMonth = monthKeyOf(new Date()).slice(0, 7);
   const showForecast = !!forecast && forecast.byContact.size > 0;
@@ -747,7 +747,7 @@ export default function CustomerMaster({
             )}
 
             <button
-              onClick={() => setShowAdd(true)}
+              data-edit onClick={() => setShowAdd(true)}
               className="flex items-center gap-1.5 px-3 py-2 text-sm bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-colors whitespace-nowrap"
             >
               <Icon name="Plus" size={14} />
@@ -789,7 +789,7 @@ export default function CustomerMaster({
 
             {/* New This Month — opens a modal instead of filtering the table */}
             <button
-              onClick={() => setShowNewModal(true)}
+              data-edit onClick={() => setShowNewModal(true)}
               className={`rounded-xl border p-3 text-center transition-all ${
                 newThisMonth.length > 0
                   ? 'bg-emerald-50 border-emerald-200 hover:border-emerald-300'
@@ -853,7 +853,7 @@ export default function CustomerMaster({
                 ))}
               </select>
               <button
-                onClick={handleBulkAssign}
+                data-edit onClick={handleBulkAssign}
                 disabled={!bulkOwner}
                 className="px-4 py-1.5 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
@@ -872,7 +872,7 @@ export default function CustomerMaster({
                     <option value="export">Export</option>
                   </select>
                   <button
-                    onClick={handleBulkSetMarket}
+                    data-edit onClick={handleBulkSetMarket}
                     disabled={!bulkMarket || applyingMarket}
                     className="px-4 py-1.5 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
@@ -1072,7 +1072,7 @@ export default function CustomerMaster({
                                 />
                               </div>
                               <button
-                                onClick={() => handleInlineSave(c)}
+                                data-edit onClick={() => handleInlineSave(c)}
                                 disabled={!inlineAmount || isSaving}
                                 className="flex items-center gap-1 px-3 py-1.5 bg-primary text-primary-foreground text-xs font-semibold rounded-xl hover:bg-primary/90 transition-colors disabled:opacity-50 whitespace-nowrap"
                               >
@@ -1102,7 +1102,7 @@ export default function CustomerMaster({
                             </span>
                           ) : (
                             <button
-                              onClick={() => handlePlanClick(c)}
+                              data-edit onClick={() => handlePlanClick(c)}
                               data-testid={isOwnPlanned ? 'plan-again' : undefined}
                               title={isOwnPlanned ? 'Already in your Current Sales Plan this month — this adds another item' : undefined}
                               className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"

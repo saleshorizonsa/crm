@@ -84,8 +84,9 @@ const AccountSettings = () => {
 
     setIsSaving(true);
     try {
-      // Update user profile
-      const { error: profileError } = await settingsService.updateUserProfile(
+      // Update user profile. A view-only user keeps their own display settings
+      // (below) but not their name: that is a user record.
+      const { error: profileError } = userProfile?.is_read_only ? { error: null } : await settingsService.updateUserProfile(
         user.id,
         {
           full_name: settings.full_name,
@@ -292,7 +293,7 @@ const AccountSettings = () => {
                             {t("common.role")}
                           </div>
                           <div className="text-sm text-gray-900 capitalize">
-                            {capitalize(userProfile.role)}
+                            {userProfile.is_read_only ? "View only" : capitalize(userProfile.role)}
                           </div>
                         </div>
                         <div>

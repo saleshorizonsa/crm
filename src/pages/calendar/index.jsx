@@ -296,7 +296,7 @@ const CalendarPage = () => {
             <h1 className="text-2xl font-semibold text-gray-900 mt-1">{t("calendarPage.title")}</h1>
             <p className="text-sm text-muted-foreground mt-0.5">{t("calendarPage.subtitle")}</p>
           </div>
-          <Button onClick={() => handleNewMeeting()} className="gap-2 flex-shrink-0">
+          <Button data-edit onClick={() => handleNewMeeting()} className="gap-2 flex-shrink-0">
             <Icon name="Plus" size={15} />{t("calendarPage.scheduleMeeting")}
           </Button>
         </div>
@@ -427,7 +427,7 @@ const CalendarPage = () => {
                   </h3>
                   {selectedDate && (
                     <button
-                      onClick={() => handleNewMeeting(selectedDate)}
+                      data-edit onClick={() => handleNewMeeting(selectedDate)}
                       className="text-xs text-primary hover:underline flex items-center gap-1"
                     >
                       <Icon name="Plus" size={11} />{t("calendarPage.add")}

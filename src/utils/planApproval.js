@@ -1,4 +1,5 @@
 import { supabase } from 'lib/supabase';
+import { viewOnlyUserIds } from 'utils/viewOnly';
 import { fetchTeamHierarchy } from 'utils/teamHierarchy';
 import { probePlanDivisionColumn, planRowFor, fetchDivisionNames } from 'utils/planDivisions';
 import { probeSelfApproval, selfApprovesPlans } from 'utils/planSelfApproval';
@@ -67,13 +68,14 @@ function pickFallback(users) {
 // handed someone's plan to approve, because nobody would ever act on it and
 // assertCanDecide() would then reject every other user who tried.
 async function companyFallbackApprover(companyId) {
+  const viewOnly = await viewOnlyUserIds(supabase, companyId);
   const { data } = await supabase
     .from('users')
     .select('id, role')
     .eq('company_id', companyId)
     .eq('is_active', true)
     .in('role', LEAD_ROLES);
-  return pickFallback(data);
+  return pickFallback((data || []).filter((u) => !viewOnly.has(u.id)));
 }
 
 // ownerId -> approverId for many owners in one round trip, so the approvals
@@ -89,7 +91,9 @@ export async function resolveApproverMap(companyId, ownerIds) {
     .select(selfOn ? 'id, role, supervisor_id, is_contributor' : 'id, role, supervisor_id')
     .eq('company_id', companyId)
     .eq('is_active', true);
-  const fallback = pickFallback(users);
+  // Never a view-only user (role 'director', but cannot decide anything).
+  const viewOnly = await viewOnlyUserIds(supabase, companyId);
+  const fallback = pickFallback((users || []).filter((u) => !viewOnly.has(u.id)));
   // Only active users are fetched, so this set is the test for "is this
   // person's supervisor still active?". A supervisor_id pointing at someone
   // deactivated resolves to the company fallback rather than to a person who

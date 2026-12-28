@@ -2293,7 +2293,7 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
         </h3>
         {!showTargetAssignment && (
           <Button
-            onClick={() => {
+            data-edit onClick={() => {
               setSelectedTargetUser(null);
               setShowTargetAssignment(true);
             }}
@@ -2668,7 +2668,7 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
                 {t("common.cancel")}
               </button>
               <button
-                onClick={handleSaveEditedTarget}
+                data-edit onClick={handleSaveEditedTarget}
                 disabled={editSaving}
                 className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
               >

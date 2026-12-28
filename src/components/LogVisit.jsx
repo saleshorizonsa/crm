@@ -102,7 +102,7 @@ export default function LogVisit({
     <>
       <button
         type="button"
-        onClick={() => { setQuery(presetContactId ? "" : presetQuery || ""); setOpen(true); }}
+        data-edit onClick={() => { setQuery(presetContactId ? "" : presetQuery || ""); setOpen(true); }}
         data-testid={testid}
         className={className || "flex items-center gap-1.5 text-xs font-medium border border-gray-300 rounded-lg px-3 py-1.5 bg-white hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"}
       >

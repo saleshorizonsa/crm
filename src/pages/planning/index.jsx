@@ -139,7 +139,7 @@ const PlanningPage = () => {
 
   const role = userProfile?.role;
   // Historical sales upload is a director/admin/head-only tool
-  const canUploadHistory = ["director", "admin", "head"].includes(role);
+  const canUploadHistory = ["director", "admin", "head"].includes(role) && !userProfile?.is_read_only;
 
   // ── THE SUMMARY SHAPE — one literal, used by all three summary states ──────
   //
@@ -1508,7 +1508,7 @@ const PlanningPage = () => {
               </span>
             ) : !planSubmission?.is_submitted && (
               <button
-                onClick={handleSubmitPlan}
+                data-edit onClick={handleSubmitPlan}
                 disabled={!canSubmit || submitting === activeMonthKey}
                 className={`flex items-center gap-2 px-5 py-2 text-sm font-semibold rounded-xl transition-colors ${
                   canSubmit
@@ -1566,7 +1566,7 @@ const PlanningPage = () => {
               </p>
             </div>
             <button
-              onClick={handleSubmitPlan}
+              data-edit onClick={handleSubmitPlan}
               className="ml-auto text-xs px-3 py-1.5 border border-red-300 rounded-lg text-red-700 hover:bg-red-100 transition-colors flex-shrink-0"
             >
               Retry

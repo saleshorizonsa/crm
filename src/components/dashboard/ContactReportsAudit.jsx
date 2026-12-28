@@ -131,7 +131,7 @@ export default function ContactReportsAudit({ companyId, ownerIds = null, review
                           className="flex-1 text-xs border border-gray-300 rounded-lg px-2 py-1.5"
                         />
                         <div className="flex gap-2">
-                          <button type="button" data-testid="audit-note-save" onClick={() => flagForAudit(r.id, note)}
+                          <button type="button" data-testid="audit-note-save" data-edit onClick={() => flagForAudit(r.id, note)}
                             className="text-xs px-3 py-1.5 bg-amber-600 text-white rounded-lg hover:bg-amber-700">Mark audited</button>
                           <button type="button" onClick={() => { setNoteFor(null); setNote(''); }}
                             className="text-xs px-3 py-1.5 border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
@@ -146,7 +146,7 @@ export default function ContactReportsAudit({ companyId, ownerIds = null, review
                   ) : (
                     <button
                       data-testid="audit-flag"
-                      onClick={() => { setNoteFor(r.id); setNote(''); }}
+                      data-edit onClick={() => { setNoteFor(r.id); setNote(''); }}
                       className="text-xs px-3 py-1.5 border border-amber-300 text-amber-700 rounded-lg hover:bg-amber-50 transition-colors flex-shrink-0"
                     >
                       Flag for Audit

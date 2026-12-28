@@ -194,7 +194,7 @@ const LeadFormModal = ({ lead, isOpen, onSave, onClose }) => {
             <Button variant="outline" type="button" onClick={guard.requestClose}>
               Cancel
             </Button>
-            <Button variant="primary" type="submit" disabled={isSaving}>
+            <Button variant="primary" data-edit type="submit" disabled={isSaving}>
               {isSaving ? (
                 <><Icon name="Loader2" size={14} className="mr-1 animate-spin" />Saving…</>
               ) : (

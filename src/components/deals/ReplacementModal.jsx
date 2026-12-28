@@ -211,7 +211,7 @@ export default function ReplacementModal({ removedDeal, removalType, movingToMon
               Cancel
             </button>
             <button
-              onClick={handleSave}
+              data-edit onClick={handleSave}
               disabled={saving}
               className="flex items-center gap-2 px-5 py-2 text-sm bg-amber-500 text-white font-semibold rounded-xl hover:bg-amber-600 transition-colors disabled:opacity-50"
             >

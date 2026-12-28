@@ -935,7 +935,7 @@ export default function OpportunitiesModule({
             </p>
           </div>
           <button
-            onClick={openAdd}
+            data-edit onClick={openAdd}
             disabled={isViewingOther}
             title={isViewingOther ? "Only this plan's owner can add to it" : undefined}
             className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl transition-colors ${
@@ -1142,7 +1142,7 @@ export default function OpportunitiesModule({
                 Start planning your monthly target by adding customers you plan to sell to this month.
               </p>
               <button
-                onClick={openAdd}
+                data-edit onClick={openAdd}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-xl hover:bg-blue-700 transition-colors"
               >
                 <Icon name="Plus" size={15} />
@@ -1368,7 +1368,7 @@ export default function OpportunitiesModule({
                             it is still pending. Delete and Convert below stay on
                             isOwnRow. */}
                         <button
-                          onClick={() => openEdit(opp)}
+                          data-edit onClick={() => openEdit(opp)}
                           disabled={!canEditRow(opp)}
                           title={!canEditRow(opp)
                             ? "Only this plan's owner can change it"
@@ -1382,7 +1382,7 @@ export default function OpportunitiesModule({
                           Edit
                         </button>
                         <button
-                          onClick={() => handleDelete(opp)}
+                          data-edit onClick={() => handleDelete(opp)}
                           disabled={!isOwnRow(opp)}
                           title={!isOwnRow(opp) ? "Only this plan's owner can change it" : undefined}
                           className={`text-xs px-3 py-1.5 border rounded-lg transition-colors ${
@@ -1395,7 +1395,7 @@ export default function OpportunitiesModule({
                         </button>
                       </div>
                       <button
-                        onClick={() => handleConvert(opp)}
+                        data-edit onClick={() => handleConvert(opp)}
                         disabled={!isOwnRow(opp)}
                         title={!isOwnRow(opp) ? "Only this plan's owner can convert it" : undefined}
                         className={`flex items-center gap-1.5 text-xs px-4 py-1.5 font-medium rounded-xl transition-colors ${
@@ -1606,7 +1606,7 @@ export default function OpportunitiesModule({
                   Cancel
                 </button>
                 <button
-                  onClick={handleSave}
+                  data-edit onClick={handleSave}
                   disabled={saving || !form.customer_name?.trim() || !form.planned_amount}
                   className="px-5 py-2 text-sm bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >

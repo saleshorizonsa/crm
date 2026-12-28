@@ -33,7 +33,7 @@ export function OurShareCell({ row, onOpen }) {
   const b = bestYearPct(row);
   return (
     <div className="flex flex-col items-start gap-0.5">
-      <button type="button" onClick={onOpen} title={tip} data-testid="market-share-cell"
+      <button type="button" onClick={onOpen} title={tip} data-edit={v == null ? true : undefined} data-testid="market-share-cell"
         className={v == null ? "text-xs text-blue-600 hover:underline" : `inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${shareColour(v)}`}>
         {v == null ? L("Set", "إدخال") : pct(v)}
       </button>
@@ -62,7 +62,7 @@ export function CompetitorsCell({ row, onOpen }) {
   if (!row) return <span className="text-xs text-muted-foreground">—</span>;
   const list = competitorsOf(row);
   if (!list.length) {
-    return <button type="button" onClick={onOpen} className="text-xs text-blue-600 hover:underline" data-testid="competitors-cell">{L("Add", "إضافة")}</button>;
+    return <button type="button" data-edit onClick={onOpen} className="text-xs text-blue-600 hover:underline" data-testid="competitors-cell">{L("Add", "إضافة")}</button>;
   }
   const ours = ourSharePct(row);
   const other = otherPct(row);
@@ -166,12 +166,12 @@ export function CustomerMarketDialog({ contact, row, onClose }) {
                   placeholder={L("Competitor (pick or type a new one)", "المنافس (اختر أو اكتب جديداً)")} className="flex-1 border border-gray-300 rounded-md px-2 py-1.5 text-sm" />
                 <input type="text" inputMode="decimal" value={r.share} onChange={(e) => setRow(i, "share", e.target.value)} placeholder="%"
                   className="w-16 border border-gray-300 rounded-md px-2 py-1.5 text-sm text-right" />
-                <button type="button" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((_, j) => j !== i) : [{ name: "", share: "" }]))}
+                <button type="button" data-edit onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((_, j) => j !== i) : [{ name: "", share: "" }]))}
                   className="text-gray-400 hover:text-rose-600 text-sm px-1" aria-label={L("Remove", "حذف")}>✕</button>
               </div>
             ))}
           </div>
-          <button type="button" onClick={() => setRows((rs) => [...rs, { name: "", share: "" }])} className="mt-1.5 text-xs text-blue-600 hover:underline" data-testid="market-add-competitor">
+          <button type="button" data-edit onClick={() => setRows((rs) => [...rs, { name: "", share: "" }])} className="mt-1.5 text-xs text-blue-600 hover:underline" data-testid="market-add-competitor">
             + {L("Add a competitor", "إضافة منافس")}
           </button>
           <p className={`mt-1 text-[11px] ${ours != null && ours + named > 100.5 ? "text-rose-600" : "text-gray-500"}`}>
@@ -187,7 +187,7 @@ export function CustomerMarketDialog({ contact, row, onClose }) {
         {err && <p className="text-xs text-red-600" data-testid="market-error">{err}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={guard.requestClose} className="px-3 py-1.5 text-sm rounded-md border border-gray-300 text-gray-700">{L("Cancel", "إلغاء")}</button>
-          <button type="button" onClick={save} disabled={busy} data-testid="market-save" className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white disabled:opacity-50">{L("Save", "حفظ")}</button>
+          <button type="button" data-edit onClick={save} disabled={busy} data-testid="market-save" className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white disabled:opacity-50">{L("Save", "حفظ")}</button>
         </div>
       </div>
       {guard.dialog}

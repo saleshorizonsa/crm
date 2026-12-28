@@ -236,7 +236,7 @@ export default function ImportTab({ onImport, importBatches, onDeleteBatch, role
           )}
           <div className="flex gap-2">
             <button onClick={() => setStep(2)} className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50">← Back</button>
-            <button onClick={handleImport} disabled={importing || validation.valid === 0}
+            <button data-edit onClick={handleImport} disabled={importing || validation.valid === 0}
               className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50 flex items-center gap-2">
               {importing ? <><Icon name="Loader2" size={14} className="animate-spin" />Importing...</> : `Import ${validation.valid} records →`}
             </button>

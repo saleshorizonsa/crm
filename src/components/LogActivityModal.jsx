@@ -216,7 +216,7 @@ export default function LogActivityModal({ isOpen, onClose, onSaved, dealId, con
         {/* Footer */}
         <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100">
           <button type="button" onClick={guard.requestClose} className="px-4 py-2 text-sm text-gray-500 rounded-xl hover:bg-gray-100">Cancel</button>
-          <button onClick={handleSave} disabled={saving}
+          <button data-edit onClick={handleSave} disabled={saving}
             className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-xl hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2">
             <Icon name="Save" size={14} />
             {saving ? 'Saving…' : 'Log Activity'}

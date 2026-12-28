@@ -69,7 +69,7 @@ export default function NewCustomersList({ companyId, runId, dataThrough, users,
                   <Td>{r.created ? dayLabel(r.created) : "—"}</Td>
                   <Td right>{r.openDeals || "—"}</Td>
                   <Td right>{r.openDeals ? SAR(r.openValue, 0) : "—"}</Td>
-                  <Td>{!locked && !r.same && !r.returning?.elsewhere && <Btn kind="secondary" onClick={() => onAdd(r)} data-testid="erpfc-newcust-add">{r.added.length ? L("Add another group", "إضافة مجموعة أخرى") : L("Add", "إضافة")}</Btn>}</Td>
+                  <Td>{!locked && !r.same && !r.returning?.elsewhere && <Btn kind="secondary" data-edit onClick={() => onAdd(r)} data-testid="erpfc-newcust-add">{r.added.length ? L("Add another group", "إضافة مجموعة أخرى") : L("Add", "إضافة")}</Btn>}</Td>
                 </tr>
               ))}
             </Table>

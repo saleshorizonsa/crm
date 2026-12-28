@@ -54,7 +54,9 @@ const ContactManagement = () => {
   const strategyOn = useStrategyEnabled();
   const mayManage = strategyOn && canSetStrategy(userProfile?.role);
   const mayReviewChanges = strategyOn && STRATEGY_CHANGES_ROLES.includes(userProfile?.role);
-  const [scope, setScope] = useState("mine");   // "mine" = today's list; "team" = every customer the user can see in this company
+  // A view-only user has no customers of their own: they start on everybody's.
+  const homeScope = userProfile?.is_read_only ? "team" : "mine";
+  const [scope, setScope] = useState(homeScope);   // "mine" = today's list; "team" = every customer the user can see in this company
   const [tab, setTab] = useState("customers");
   const [strategyFilter, setStrategyFilter] = useState([]);
   const [bulkStrategy, setBulkStrategy] = useState(false);
@@ -93,9 +95,9 @@ const ContactManagement = () => {
     setShowContactModal(false);
     setFilters({ ...DEFAULT_FILTERS });
 
-    loadContacts(company.id, DEFAULT_FILTERS);
-    loadStats(company.id);
-    setScope("mine");
+    if (homeScope === "team") loadTeam(company.id); else loadContacts(company.id, DEFAULT_FILTERS);
+    if (homeScope === "mine") loadStats(company.id);
+    setScope(homeScope);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, company?.id]);
 
@@ -107,7 +109,19 @@ const ContactManagement = () => {
     if (firstScope.current) { firstScope.current = false; return; }
     if (!company?.id) return;
     if (scope === "mine") { loadContacts(company.id); return; }
-    const companyId = company.id;
+    loadTeam(company.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope]);
+
+  // The same counts as contactService.getContactStats, over the list on screen.
+  const contactStats = (list) => {
+    const since = Date.now() - 7 * 86400000;
+    const byStatus = {};
+    list.forEach((c) => { const k = c.status || "active"; byStatus[k] = (byStatus[k] || 0) + 1; });
+    return { total: list.length, byStatus, recentActivity: list.filter((c) => c.last_contacted_at && new Date(c.last_contacted_at) >= since).length };
+  };
+
+  const loadTeam = (companyId) => {
     setIsLoading(true);
     fetchAllRows(() => supabase.from("contacts")
       .select("*, owner:users!owner_id(id, full_name, email, avatar_url, company_id)", { count: "exact" })
@@ -115,11 +129,12 @@ const ContactManagement = () => {
       .then(({ data, error }) => {
         if (companyId !== activeCompanyRef.current) return;
         if (error) { console.error("Error loading team customers:", error); return; }
-        setContacts((data || []).filter((c) => customerCompanyId(c) === companyId));
+        const list = (data || []).filter((c) => customerCompanyId(c) === companyId);
+        setContacts(list);
+        if (homeScope === "team") setStats(contactStats(list));
       })
       .finally(() => { if (companyId === activeCompanyRef.current) setIsLoading(false); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope]);
+  };
 
   const loadContacts = async (companyId = company?.id, activeFilters = filters) => {
     if (!companyId) return;
@@ -344,7 +359,7 @@ const ContactManagement = () => {
 
           <Button
             variant="primary"
-            onClick={handleCreateContact}
+            data-edit onClick={handleCreateContact}
             iconName="Plus"
             iconPosition="left"
           >
@@ -364,7 +379,7 @@ const ContactManagement = () => {
               </div>
             )}
             {mayTeamScope && tab === "customers" && (
-              <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
+              <div data-edit className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
                 {[["mine", t("strategy.mine")], ["team", t("strategy.team")]].map(([id, label]) => (
                   <button key={id} type="button" aria-pressed={scope === id} data-testid={`customers-scope-${id}`}
                     onClick={() => setScope(id)}
@@ -388,12 +403,12 @@ const ContactManagement = () => {
               <ContactFilters filters={filters} onFilterChange={setFilters} />
             </div>
             {selectedRows.length > 0 && (
-              <BulkActionsBar
+              <div data-edit><BulkActionsBar
                 selectedCount={selectedRows.length}
                 onDelete={() => handleDeleteContacts(selectedRows)}
                 onSetStrategy={mayManage ? () => setBulkStrategy(true) : undefined}
                 onSetDivision={mayManageDivision ? () => setBulkDivision(true) : undefined}
-              />
+              /></div>
             )}
           </div>
 

@@ -116,7 +116,7 @@ export function SetCustomerDivisionDialog({ contacts, companyId, current = null,
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={guard.requestClose} className="px-3 py-1.5 text-sm rounded-md border border-gray-300 text-gray-700">{t("custDivision.cancel")}</button>
           {!done && (
-            <button type="button" onClick={save} disabled={busy} data-testid="customer-division-save" className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white disabled:opacity-50">{t("custDivision.save")}</button>
+            <button type="button" data-edit onClick={save} disabled={busy} data-testid="customer-division-save" className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white disabled:opacity-50">{t("custDivision.save")}</button>
           )}
         </div>
       </div>
@@ -147,7 +147,7 @@ export function CustomerDivisionControl({ contact, companyId, compact = false, o
           disabled={!allowed}
           title={allowed ? (divisionId ? t("custDivision.change") : t("custDivision.set")) : t("custDivision.setByManager")}
           onClick={() => setOpen(true)}
-          data-testid="customer-division-edit"
+          data-edit data-testid="customer-division-edit"
           className={`text-[11px] ${allowed ? "text-blue-600 hover:underline" : "text-gray-300 cursor-not-allowed"}`}
         >
           {compact ? "✎" : (divisionId ? t("custDivision.change") : t("custDivision.set"))}

@@ -99,7 +99,7 @@ export default function PlanningCardPanel({
                 </span>
                 <button
                   type="button"
-                  onClick={() => onAddToPlan(r)}
+                  data-edit onClick={() => onAddToPlan(r)}
                   data-testid="gap-add-to-plan"
                   className="flex-shrink-0 text-[11px] px-2 py-1 rounded border border-gray-200 hover:bg-gray-50 font-mono"
                 >

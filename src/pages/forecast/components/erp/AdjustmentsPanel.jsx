@@ -34,7 +34,7 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
     <Section title={L("Adjustments", "التعديلات")} data-testid="erpfc-adjustments"
       sub={L(`Proposed changes to this forecast (${monthLabel(run.run_month)}). A salesman proposes with a reason; anyone above him approves; the director locks.`,
         `التعديلات المقترحة على هذا التوقع (${monthLabel(run.run_month)}). يقترح المندوب مع السبب؛ يعتمد من هو أعلى منه؛ ويُقفل المدير.`)}
-      right={!locked && <Btn kind="secondary" onClick={() => setAdding((x) => !x)} data-testid="erpfc-adj-new">{adding ? L("Close", "إغلاق") : L("Add new business", "إضافة أعمال جديدة")}</Btn>}>
+      right={!locked && <Btn kind="secondary" data-edit onClick={() => setAdding((x) => !x)} data-testid="erpfc-adj-new">{adding ? L("Close", "إغلاق") : L("Add new business", "إضافة أعمال جديدة")}</Btn>}>
       {locked && <Note tone="info" data-testid="erpfc-adj-locked">{L("This month's forecast is locked: its adjustments can no longer change.", "توقع هذا الشهر مقفل: لا يمكن تغيير تعديلاته.")}</Note>}
       {err && <Note tone="error" data-testid="erpfc-adj-error">{err}</Note>}
       {adding && !locked && (
@@ -82,19 +82,19 @@ export default function AdjustmentsPanel({ companyId, run, adjustments, me, user
                       <input value={note[a.id] || ""} onChange={(e) => setNote((m) => ({ ...m, [a.id]: e.target.value }))}
                         placeholder={L("Note (optional)", "ملاحظة (اختياري)")} className="px-1.5 py-0.5 text-xs border border-gray-300 rounded" data-testid="erpfc-adj-note" />
                       <div className="flex gap-1">
-                        <Btn disabled={!!busy} onClick={() => act(a.id, () => decideAdjustment(a.id, true, note[a.id]))} data-testid="erpfc-adj-approve">{L("Approve", "اعتماد")}</Btn>
-                        <Btn kind="secondary" disabled={!!busy} onClick={() => act(a.id, () => decideAdjustment(a.id, false, note[a.id]))} data-testid="erpfc-adj-reject">{L("Reject", "رفض")}</Btn>
+                        <Btn disabled={!!busy} data-edit onClick={() => act(a.id, () => decideAdjustment(a.id, true, note[a.id]))} data-testid="erpfc-adj-approve">{L("Approve", "اعتماد")}</Btn>
+                        <Btn kind="secondary" disabled={!!busy} data-edit onClick={() => act(a.id, () => decideAdjustment(a.id, false, note[a.id]))} data-testid="erpfc-adj-reject">{L("Reject", "رفض")}</Btn>
                       </div>
                     </div>
                   )}
                   {canUndoApproval(a, me) && !locked && (
-                    <Btn kind="link" className="text-red-700" disabled={!!busy} onClick={() => act(a.id, () => undoApproval(a.id))} data-testid="erpfc-adj-undo"
+                    <Btn kind="link" className="text-red-700" disabled={!!busy} data-edit onClick={() => act(a.id, () => undoApproval(a.id))} data-testid="erpfc-adj-undo"
                       title={L("Puts it back to waiting: it stops counting until it is approved again. To correct a figure, reject it (or the salesman withdraws it), then enter it again.",
                         "يعيده إلى الانتظار: لا يُحتسب حتى يُعتمد مجدداً. لتصحيح الرقم، ارفضه (أو يسحبه المندوب) ثم أدخله من جديد.")}>{L("Undo approval", "التراجع عن الاعتماد")}</Btn>
                   )}
                   {/* a waiting change, or a manager's own change that applied at once (Phase C rule in forecast_adjustments_guard) */}
                   {mine && !locked && (a.status === "pending" || (a.status === "approved" && a.decided_by && a.decided_by === a.proposed_by)) && (
-                    <Btn kind="link" className="text-red-700" disabled={!!busy} onClick={() => act(a.id, () => withdrawAdjustment(a.id))} data-testid="erpfc-adj-withdraw">{L("Withdraw", "سحب")}</Btn>
+                    <Btn kind="link" className="text-red-700" disabled={!!busy} data-edit onClick={() => act(a.id, () => withdrawAdjustment(a.id))} data-testid="erpfc-adj-withdraw">{L("Withdraw", "سحب")}</Btn>
                   )}
                 </Td>
               </tr>
@@ -161,7 +161,7 @@ function NewBusinessForm({ customer, companyId, run, me, owners, groups, months,
         <input className={field} value={f.reason} onChange={set("reason")} placeholder={L("e.g. signed supply contract, tender won", "مثال: عقد توريد موقّع، مناقصة مكسوبة")} data-testid="erpfc-adj-new-reason" /></label>
       <p className="text-xs text-gray-500">{L("Spread evenly from the first month to the end of the forecast. Your approver is told.", "يُوزَّع بالتساوي من أول شهر حتى نهاية التوقع. يُبلَّغ من يعتمد.")}</p>
       {err && <Note tone="error" data-testid="erpfc-adj-new-error">{err}</Note>}
-      <Btn onClick={save} disabled={busy} data-testid="erpfc-adj-new-save">{busy ? L("Saving…", "جارٍ الحفظ…") : L("Propose", "اقتراح")}</Btn>
+      <Btn data-edit onClick={save} disabled={busy} data-testid="erpfc-adj-new-save">{busy ? L("Saving…", "جارٍ الحفظ…") : L("Propose", "اقتراح")}</Btn>
     </div>
   );
 }

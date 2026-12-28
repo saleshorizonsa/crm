@@ -76,7 +76,7 @@ export default function ForecastVarianceAlert({ companyId, ownerIds = null, revi
                 </p>
               </div>
               <button
-                onClick={() => markReviewed(flag.id)}
+                data-edit onClick={() => markReviewed(flag.id)}
                 className="text-xs px-3 py-1.5 border border-amber-200 text-amber-700 rounded-lg hover:bg-amber-100 transition-colors flex-shrink-0 ml-3"
               >
                 Mark Reviewed

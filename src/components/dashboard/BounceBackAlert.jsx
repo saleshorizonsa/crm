@@ -58,7 +58,7 @@ export default function BounceBackAlert({ companyId, ownerIds = null, reviewerId
               </p>
             </div>
             <button
-              onClick={() => markReviewed(flag.id)}
+              data-edit onClick={() => markReviewed(flag.id)}
               className="text-xs px-3 py-1.5 border border-red-200 text-red-700 rounded-lg hover:bg-red-50 transition-colors flex-shrink-0 ml-3"
             >
               Mark Reviewed

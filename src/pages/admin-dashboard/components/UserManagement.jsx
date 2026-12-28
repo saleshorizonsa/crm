@@ -10,6 +10,8 @@ import UserHierarchyTree from "./UserHierarchyTree";
 import PendingInvitations from "./PendingInvitations";
 import UserDetailModal from "./UserDetailModal";
 import { useLanguage } from "../../../i18n";
+import { supabase } from "../../../lib/supabase";
+import { viewOnlyUserIds } from "../../../utils/viewOnly";
 
 const UserManagement = () => {
   const { t } = useLanguage();
@@ -28,17 +30,18 @@ const UserManagement = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [usersRes, hierarchyRes, invitationsRes] = await Promise.all([
+      const [usersRes, hierarchyRes, invitationsRes, viewOnly] = await Promise.all([
         adminService.getAllUsers(),
         adminService.getUserHierarchy(),
         adminService.getPendingInvitations(),
+        viewOnlyUserIds(supabase),
       ]);
 
       if (usersRes.error) {
         console.error("Error loading users:", usersRes.error);
       } else {
         console.log("Users loaded:", usersRes.data);
-        setUsers(usersRes.data || []);
+        setUsers((usersRes.data || []).map((u) => ({ ...u, is_read_only: viewOnly.has(u.id) })));
       }
 
       if (hierarchyRes.error) {
@@ -191,7 +194,12 @@ const UserManagement = () => {
                       {user.email}
                     </td>
                     <td className="px-4 py-3">
-                      {user.role === "viewer" ? (
+                      {user.is_read_only ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 bg-amber-50 text-amber-900 rounded text-xs font-medium">
+                          <Icon name="Eye" size={12} />
+                          View only
+                        </span>
+                      ) : user.role === "viewer" ? (
                         <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 text-gray-600 rounded text-xs font-medium">
                           <Icon name="Lock" size={12} />
                           Funnel Viewer
@@ -204,7 +212,9 @@ const UserManagement = () => {
                       )}
                     </td>
                     <td className="px-4 py-3 text-sm">
-                      {user.role === "admin" || user.role === "director" ? (
+                      {user.is_read_only ? (
+                        <span className="text-muted-foreground italic">Selected companies</span>
+                      ) : user.role === "admin" || user.role === "director" ? (
                         <span className="text-muted-foreground italic">
                           {t("adminUserMgmt.allCompanies")}
                         </span>

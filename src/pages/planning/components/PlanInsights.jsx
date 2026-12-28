@@ -286,7 +286,7 @@ export default function PlanInsights({
                             <button
                               type="button"
                               data-testid="buyer-add-to-plan"
-                              onClick={() => onAddToPlan({ customer: r.customer, value: usual, contactId: r.contactId })}
+                              data-edit onClick={() => onAddToPlan({ customer: r.customer, value: usual, contactId: r.contactId })}
                               className="text-[11px] px-2 py-1 rounded-md border border-blue-300 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950"
                             >
                               Add to plan

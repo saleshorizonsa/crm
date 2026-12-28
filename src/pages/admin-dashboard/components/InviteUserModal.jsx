@@ -4,6 +4,8 @@ import { adminCreateUser } from '../../../services/adminUserService';
 import { useAuth } from '../../../contexts/AuthContext';
 import Icon from '../../../components/AppIcon';
 import useDiscardGuard from '../../../hooks/useDiscardGuard';
+import { viewOnlyUserIds } from '../../../utils/viewOnly';
+import CompanyTicks from './CompanyTicks';
 
 const ROLES = [
   { value: 'salesman',   label: 'Salesman'        },
@@ -11,13 +13,16 @@ const ROLES = [
   { value: 'manager',    label: 'Manager'         },
   { value: 'director',   label: 'Director'        },
   { value: 'viewer',     label: 'Funnel Viewer' },
+  // Sees every page like a director in the ticked companies, changes nothing.
+  { value: 'view_only',  label: 'View only', adminOnly: true },
   // 'marketing' removed: the database has no such role, so creating one
   // always failed half-way. Keep this list in step with CREATABLE_ROLES in
   // api/admin-create-user.js.
 ];
 
 export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
-  const { company } = useAuth();
+  const { company, userProfile } = useAuth();
+  const roles = ROLES.filter((r) => !r.adminOnly || userProfile?.role === 'admin');
 
   const [step, setStep] = useState('form'); // 'form' | 'success'
 
@@ -27,6 +32,7 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
     password:  '',
     role:      'salesman',
     companyId: company?.id || '',
+    companyIds: company?.id ? [company.id] : [],
     reportsTo: '',
   });
 
@@ -47,6 +53,7 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
         password:  '',
         role:      'salesman',
         companyId: company?.id || '',
+        companyIds: company?.id ? [company.id] : [],
         reportsTo: '',
       });
       setError('');
@@ -99,7 +106,9 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
       query = query.eq('company_id', companyId);
     }
 
-    const { data } = await query;
+    const viewOnly = targetRole === 'director' ? await viewOnlyUserIds(supabase) : new Set();
+    const { data: found } = await query;
+    const data = (found || []).filter((u) => !viewOnly.has(u.id));
 
     // Salesman with no supervisors → fall back to managers
     if (role === 'salesman' && (!data || data.length === 0)) {
@@ -130,7 +139,9 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
   }
 
   async function handleCreate() {
-    const { fullName, email, password, role, companyId } = form;
+    const { fullName, email, password, role, companyIds } = form;
+    const viewOnly = role === 'view_only';
+    const companyId = viewOnly ? companyIds[0] : form.companyId;
 
     if (!fullName.trim()) {
       setError('Full name is required');
@@ -145,7 +156,7 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
       return;
     }
     if (!companyId) {
-      setError('Please select a company');
+      setError(viewOnly ? 'Please select at least one company' : 'Please select a company');
       return;
     }
 
@@ -165,6 +176,7 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
         password,
         role,
         companyId,
+        ...(viewOnly ? { companyIds } : {}),
         supervisorId: form.reportsTo || null,
       });
 
@@ -179,7 +191,7 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
         email:         cleanEmail,
         password,
         role,
-        company:       companies.find(c => c.id === companyId)?.name || '',
+        company:       companies.filter(c => (viewOnly ? companyIds.includes(c.id) : c.id === companyId)).map(c => c.name).join(', '),
         reportsToName: reportsToOptions.find(u => u.id === form.reportsTo)?.full_name || '',
       });
       setStep('success');
@@ -197,7 +209,7 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
       `Name:     ${createdUser.name}`,
       `Email:    ${createdUser.email}`,
       `Password: ${createdUser.password}`,
-      `Role:     ${createdUser.role}`,
+      `Role:     ${ROLES.find(r => r.value === createdUser.role)?.label || createdUser.role}`,
       `Company:  ${createdUser.company}`,
       '─────────────────────────────',
       'Login URL: https://crmhorizon.vercel.app',
@@ -307,12 +319,12 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
                     onChange={e => setForm(f => ({ ...f, role: e.target.value }))}
                     className="w-full text-sm px-3 py-2 border border-border-secondary rounded-xl focus:outline-none focus:border-blue-400 bg-white"
                   >
-                    {ROLES.map(r => (
+                    {roles.map(r => (
                       <option key={r.value} value={r.value}>{r.label}</option>
                     ))}
                   </select>
                 </div>
-                <div>
+                {form.role !== 'view_only' && <div>
                   <label className="text-xs font-medium text-text-secondary block mb-1">Company *</label>
                   <select
                     value={form.companyId}
@@ -324,8 +336,18 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
                   </select>
-                </div>
+                </div>}
               </div>
+
+              {form.role === 'view_only' && (
+                <div>
+                  <label className="text-xs font-medium text-text-secondary block mb-1">Companies *</label>
+                  <CompanyTicks companies={companies} value={form.companyIds} onChange={ids => setForm(f => ({ ...f, companyIds: ids }))} />
+                  <p className="text-xs text-text-tertiary mt-1">
+                    Sees every page in these companies, targets and values included, and can change nothing.
+                  </p>
+                </div>
+              )}
 
               {/* Reports To — shown when role needs a reporting line */}
               {reportsToOptions.length > 0 && (
@@ -454,6 +476,7 @@ export default function InviteUserModal({ isOpen = true, onClose, onSuccess }) {
                   password:  '',
                   role:      'salesman',
                   companyId: company?.id || '',
+                  companyIds: company?.id ? [company.id] : [],
                   reportsTo: '',
                 });
                 setError('');
