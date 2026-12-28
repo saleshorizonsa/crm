@@ -10,14 +10,24 @@
 -- view-only rule (ticked companies) still applies on top.
 -- ============================================================================
 BEGIN;
+-- Definer: director_companies' own rules read users, so a plain subquery here recurses.
+CREATE OR REPLACE FUNCTION public.my_director_companies()
+ RETURNS uuid[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public'
+AS $f$
+  SELECT ARRAY(SELECT dc.company_id FROM public.director_companies dc
+                 JOIN public.users u ON u.id = dc.user_id
+                WHERE dc.user_id = auth.uid() AND u.role::text = 'director' AND u.is_active)
+$f$;
+REVOKE ALL ON FUNCTION public.my_director_companies() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.my_director_companies() TO authenticated;
+
 DROP POLICY IF EXISTS users_select_director_companies ON public.users;
 CREATE POLICY users_select_director_companies ON public.users FOR SELECT TO authenticated
-  USING ((SELECT public.current_user_role()) = 'director'
-     AND company_id = ANY (ARRAY(SELECT dc.company_id FROM public.director_companies dc
-                                  WHERE dc.user_id = (SELECT auth.uid()))));
+  USING (company_id = ANY ((SELECT public.my_director_companies())::uuid[]));
 COMMIT;
 
 -- VERIFY: one row.
 SELECT policyname, cmd, qual FROM pg_policies WHERE tablename = 'users' AND policyname = 'users_select_director_companies';
 
 -- ROLLBACK: DROP POLICY IF EXISTS users_select_director_companies ON public.users;
+--           DROP FUNCTION IF EXISTS public.my_director_companies();
