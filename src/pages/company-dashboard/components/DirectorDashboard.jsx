@@ -331,23 +331,57 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
     loadAllCompanies();
   }, []);
 
+  // The full deals list (contact, owner, product lines) is by far the heaviest
+  // read on this page, so each company's list is asked for ONCE and shared by
+  // everything that needs it. Key: company + the employee being viewed.
+  //   fresh: true  — opening, or a change of company / employee: ask again,
+  //                  unless the same question is still waiting for its answer.
+  //   otherwise    — use the list this page already has (the company cards).
+  // Kept in a ref, so opening the page again always starts from nothing. A save
+  // on this page that changes deals must reload with fresh: true.
+  const dealsReads = React.useRef(new Map());
+  const readDeals = (companyId, { fresh = false } = {}) => {
+    const targetUserId = selectedEmployee?.id || null;
+    const viewAll = !selectedEmployee;
+    const key = `${companyId || "all"}|${targetUserId || "all"}`;
+    const held = dealsReads.current.get(key);
+    if (held && (held.waiting || !fresh)) return held.result;
+
+    const read = { waiting: true };
+    const ask = () => dealService.getDeals(companyId, { viewAll }, targetUserId);
+    read.result = ask()
+      // Everything on the page rests on this one answer now, so try once more.
+      .then((r) => (r.error ? ask() : r))
+      .then((r) => {
+        read.waiting = false;
+        // A failure is never kept: the next reader asks again.
+        if (r.error && dealsReads.current.get(key) === read) dealsReads.current.delete(key);
+        return r;
+      });
+    dealsReads.current.set(key, read);
+    return read.result;
+  };
+
+  // Load the page's data: on opening, and when the company or the employee
+  // changes. One effect for both — as two, opening the page loaded it all twice.
+  const loadedForCompany = React.useRef(undefined);
   useEffect(() => {
-    if (selectedCompany) {
-      loadCompanyData(selectedCompany.id);
-      loadSalesTargets(selectedCompany.id);
-      loadExecutiveMetrics(selectedCompany.id);
-      loadPipelineData(selectedCompany.id);
-      loadActionItems(selectedCompany.id);
-      loadAllEmployees(selectedCompany.id);
-    } else {
-      loadCrossCompanyData();
-      loadSalesTargets();
-      loadExecutiveMetrics();
-      loadPipelineData();
-      loadActionItems();
-      loadAllEmployees();
-    }
-  }, [selectedCompany]);
+    const companyChanged = loadedForCompany.current !== selectedCompany;
+    // The selected employee belongs to the company being left. The effect below
+    // clears him, which brings us straight back here.
+    if (selectedEmployee && loadedForCompany.current?.id !== selectedCompany?.id) return;
+    loadedForCompany.current = selectedCompany;
+
+    const companyId = selectedCompany?.id || null;
+    const dealsRead = readDeals(companyId, { fresh: true });
+    if (companyId) loadCompanyData(companyId, dealsRead);
+    else loadCrossCompanyData();
+    loadSalesTargets(companyId);
+    loadExecutiveMetrics(companyId);
+    loadPipelineData(dealsRead);
+    loadActionItems(companyId, dealsRead);
+    if (companyChanged) loadAllEmployees(companyId);
+  }, [selectedCompany, selectedEmployee]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // When the company changes, the previously selected salesman belongs to the
   // OLD company — reset the "View Dashboard As" selection back to consolidated
@@ -355,24 +389,6 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
   useEffect(() => {
     setSelectedEmployee(null);
   }, [selectedCompany?.id]);
-
-  // Reload metrics when selected employee changes
-  useEffect(() => {
-    if (selectedCompany) {
-      // Reload all company data when employee changes to ensure correct data is shown
-      loadCompanyData(selectedCompany.id);
-      loadSalesTargets(selectedCompany.id);
-      loadExecutiveMetrics(selectedCompany.id);
-      loadPipelineData(selectedCompany.id);
-      loadActionItems(selectedCompany.id);
-    } else {
-      loadCrossCompanyData();
-      loadSalesTargets();
-      loadExecutiveMetrics();
-      loadPipelineData();
-      loadActionItems();
-    }
-  }, [selectedEmployee]);
 
   // Recompute the executive KPI cards when the active date range changes, so the
   // metric values respect the selected period (current month by default) instead
@@ -870,6 +886,7 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
     preferredCurrency,
     selectedCompany,
     allEmployees,
+    achievedIn, // credit notes can arrive after the deals: count them then too
   ]);
 
   useEffect(() => {
@@ -1084,7 +1101,7 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
     }
   };
 
-  const loadCompanyData = async (companyId) => {
+  const loadCompanyData = async (companyId, dealsRead) => {
     const fetchId = ++loadCompanyFetchId.current;
     setIsLoading(true);
     try {
@@ -1098,7 +1115,7 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
           ? activityService.getUserActivities(companyId, targetUserId, 20)
           : activityService.getActivities(companyId, 20),
         userService.getCompanyUsers(companyId),
-        dealService.getDeals(companyId, { viewAll }, targetUserId),
+        dealsRead,
         contactService.getContacts(companyId, {}, targetUserId),
         taskService.getMyTasks(targetUserId || user.id, companyId, {
           userOnly: !viewAll,
@@ -1336,17 +1353,9 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
     }
   };
 
-  const loadPipelineData = async (companyId = null) => {
+  const loadPipelineData = async (dealsRead) => {
     try {
-      // Determine which user's data to load based on selectedEmployee
-      const targetUserId = selectedEmployee?.id || null;
-      const viewAll = !selectedEmployee;
-
-      const { data: deals, error } = await dealService.getDeals(
-        companyId,
-        { viewAll },
-        targetUserId,
-      );
+      const { data: deals, error } = await dealsRead;
 
       if (!error && deals) {
         // Store all deals for filtering (if not already set from loadCompanyData)
@@ -1387,7 +1396,7 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
     }
   };
 
-  const loadActionItems = async (companyId = null) => {
+  const loadActionItems = async (companyId, dealsRead) => {
     // Guard: Return early if companyId is not provided
     if (!companyId) {
       return;
@@ -1396,14 +1405,9 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
     try {
       // Determine which user's data to load based on selectedEmployee
       const targetUserId = selectedEmployee?.id || null;
-      const viewAll = !selectedEmployee;
 
       // Generate action items based on deals, targets, and tasks
-      const { data: deals, error: dealsError } = await dealService.getDeals(
-        companyId,
-        { viewAll },
-        targetUserId,
-      );
+      const { data: deals, error: dealsError } = await dealsRead;
       const { data: tasks, error: tasksError } = await taskService.getMyTasks(
         targetUserId,
         companyId,
@@ -1514,16 +1518,12 @@ const DirectorDashboard = ({ company: propCompany, onCompanyChange, targetsOnly 
 
   const loadCompaniesWithMetrics = async () => {
     try {
-      // Determine which user's data to load based on selectedEmployee
-      const targetUserId = selectedEmployee?.id || null;
-      const viewAll = !selectedEmployee;
-
       const companiesWithStats = await Promise.all(
         companies.map(async (company) => {
           try {
             const [{ data: deals }, { data: users }, { data: targets }] =
               await Promise.all([
-                dealService.getDeals(company.id, { viewAll }, targetUserId),
+                readDeals(company.id),
                 userService.getCompanyUsers(company.id),
                 salesTargetService.getAssignedTargets(company.id),
               ]);
