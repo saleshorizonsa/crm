@@ -264,6 +264,14 @@ const Header = ({
             </div>
           </button>
 
+          {userProfile?.is_read_only && (
+            <span data-testid="view-only-label" title={viewOnlyLabel}
+              className="flex items-center gap-1 px-2 py-1 mx-2 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium whitespace-nowrap">
+              <Icon name="Eye" size={13} />
+              <span className="hidden sm:inline">{viewOnlyLabel}</span>
+            </span>
+          )}
+
           {/* Desktop Navigation */}
           <nav className={`hidden lg:flex items-center space-x-1 ${isRTL ? "mr-8" : "ml-8"}`}>
             {navigationItems?.map((item) => (
@@ -316,14 +324,6 @@ const Header = ({
           </nav>
 
           <div className="flex-1" />
-
-          {userProfile?.is_read_only && (
-            <span data-testid="view-only-label" title={viewOnlyLabel}
-              className="flex items-center gap-1 px-2 py-1 mr-2 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium whitespace-nowrap">
-              <Icon name="Eye" size={13} />
-              <span className="hidden sm:inline">{viewOnlyLabel}</span>
-            </span>
-          )}
 
           {/* Company Switcher — dropdown for admin/director, static label for all other roles */}
           <div className="mr-2">

@@ -24,6 +24,7 @@ import CustomerDetail from "./erp/CustomerDetail";
 import AdjustmentsPanel from "./erp/AdjustmentsPanel";
 import CyclePanel from "./erp/CyclePanel";
 import TargetDraftPanel from "./erp/TargetDraftPanel";
+import { viewOnlyActive } from "utils/viewOnly";
 
 /**
  * FORECAST PAGE → ERP FORECAST (20 Dec 2026; Phase A 21 Dec 2026). The company's
@@ -422,7 +423,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
         <Note tone="warn" data-testid="erpfc-lock-due">
           {L(`ERP sales through ${monthLabel(due.month)} are reconciled, but no locked forecast covers them yet${due.lockedThrough ? ` (the last locked one has data through ${monthLabel(due.lockedThrough)})` : ""}. `,
             `مبيعات ERP حتى ${monthLabel(due.month)} مُسوّاة، لكن لا يوجد توقع مقفل يغطيها بعد. `)}
-          {canLock ? L("Run the forecast, settle the adjustments, then lock it in Settings → ERP data → Forecast.", "شغّل التوقع، وابتّ في التعديلات، ثم اقفله من الإعدادات ← بيانات ERP ← التوقع.")
+          {canLock && !viewOnlyActive() ? L("Run the forecast, settle the adjustments, then lock it in Settings → ERP data → Forecast.", "شغّل التوقع، وابتّ في التعديلات، ثم اقفله من الإعدادات ← بيانات ERP ← التوقع.")
             : L("The director locks it once the adjustments are settled.", "يُقفله المدير بعد البتّ في التعديلات.")}
         </Note>
       )}

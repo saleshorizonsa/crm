@@ -422,6 +422,7 @@ const LeadManagement = () => {
           ].map(tab => (
             <button
               key={tab.id}
+              data-edit={tab.id === 'import' ? true : undefined}
               onClick={() => setMainTab(tab.id)}
               className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
                 mainTab === tab.id

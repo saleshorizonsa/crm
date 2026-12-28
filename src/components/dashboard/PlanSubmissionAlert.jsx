@@ -74,7 +74,7 @@ export default function PlanSubmissionAlert({ companyId, ownerIds = null, review
         </p>
       </div>
       <button
-        onClick={markReviewed}
+        data-edit onClick={markReviewed}
         className="text-xs px-3 py-1.5 border border-red-300 text-red-700 rounded-lg hover:bg-red-100 transition-colors flex-shrink-0"
       >
         Mark Reviewed

@@ -52,6 +52,24 @@ export function viewOnlyResponse() {
   );
 }
 
+// A page often asks for the same list several times while it opens (the
+// Dashboard asks for every deal eleven times). A view-only user cannot change
+// anything, so the same question within a few seconds has the same answer and
+// is sent once. Never used for anyone else: their own save could sit between.
+const REUSE_MS = 5000;
+const reads = new Map();
+export function viewOnlyShared(url, init, send) {
+  if (!on || init?.signal || String(init?.method || "GET").toUpperCase() !== "GET" || !String(url).includes("/rest/v1/")) return send();
+  const key = JSON.stringify([String(url), [...new Headers(init?.headers || {})]]);
+  if (!reads.has(key)) {
+    const p = send();
+    reads.set(key, p);
+    const drop = () => { if (reads.get(key) === p) reads.delete(key); };
+    p.then((r) => (r.ok ? setTimeout(drop, REUSE_MS) : drop()), drop);
+  }
+  return reads.get(key).then((r) => r.clone());
+}
+
 /**
  * Ids of the view-only users the caller can see, so nobody's plan or alert is
  * handed to one. An error (the column is not in the database yet) means none.

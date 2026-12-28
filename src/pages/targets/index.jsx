@@ -51,7 +51,7 @@ export default function TargetsPage() {
           <div>
             <h1 className="text-xl font-bold text-gray-900">Targets</h1>
             <p className="text-sm text-gray-500 mt-0.5">
-              Assign targets and follow what has been assigned — the same tools as the Dashboard&apos;s targets tab.
+              {userProfile?.is_read_only ? "Follow the targets that have been assigned." : <>Assign targets and follow what has been assigned — the same tools as the Dashboard&apos;s targets tab.</>}
             </p>
           </div>
           {role === "manager"

@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { viewOnlyActive, viewOnlyRefusal, viewOnlyResponse, announceViewOnly, VIEW_ONLY_MESSAGE } from "../utils/viewOnly";
+import { viewOnlyActive, viewOnlyRefusal, viewOnlyShared, viewOnlyResponse, announceViewOnly, VIEW_ONLY_MESSAGE } from "../utils/viewOnly";
 
 const supabaseUrl = import.meta.env?.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env?.VITE_SUPABASE_ANON_KEY;
@@ -40,7 +40,7 @@ const guardedFetch = async (input, init = {}) => {
     if (!refusal.quiet) announceViewOnly();
     return viewOnlyResponse();
   }
-  const response = await fetch(input, init);
+  const response = await viewOnlyShared(url, typeof input === "string" ? init : { signal: true }, () => fetch(input, init));
   if (viewOnlyActive() && response.status === 403) {
     const text = await response.clone().text().catch(() => "");
     if (text.includes(VIEW_ONLY_MESSAGE)) announceViewOnly(); // a database function that writes
