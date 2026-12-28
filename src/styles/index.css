@@ -118,6 +118,20 @@ body.rtl {
   }
 }
 
+/* The side menu (components/ui/SideMenu): the page makes room for it. On a
+   phone the menu is a drawer over the page, so nothing moves. */
+@media (min-width: 1024px) {
+  html[data-side-menu] { --side-w: 232px; --side-left: var(--side-w); --side-right: 0px; }
+  html[data-side-menu="slim"] { --side-w: 68px; }
+  html[data-side-menu][dir="rtl"] { --side-left: 0px; --side-right: var(--side-w); }
+  html[data-side-menu] body { padding-left: var(--side-left); padding-right: var(--side-right); }
+}
+@media print {
+  html[data-side-menu] body { padding-left: 0; padding-right: 0; }
+}
+.side-menu-scroll { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
+.menu-drawer-list a { height: 2.75rem; }
+
 /* View-only users (28 Dec 2026): controls that only change data. See utils/viewOnly.js. */
 html[data-view-only] [data-edit] {
   display: none !important;

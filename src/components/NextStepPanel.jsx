@@ -41,7 +41,7 @@ export default function NextStepPanel() {
       aria-live="polite"
       data-testid="next-step-panel"
       data-kind={step.kind}
-      className="fixed z-[700] bottom-4 right-4 left-4 sm:left-auto sm:w-[380px] bg-amber-50 border border-amber-200 text-amber-800 rounded-xl shadow-lg px-4 py-3"
+      className="fixed z-[700] bottom-4 right-4 left-4 sm:left-auto lg:right-[calc(var(--side-right,0px)+1rem)] sm:w-[380px] bg-amber-50 border border-amber-200 text-amber-800 rounded-xl shadow-lg px-4 py-3"
     >
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
