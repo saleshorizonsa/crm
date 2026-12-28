@@ -78,7 +78,19 @@ async function all(make) {
 // PVC, over the 8 s limit for JASCO Steels (207,000 lines from 2006). Before the
 // migration, readWindows() returns null and the callers read as they always did.
 const missingFn = (e) => e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message || '');
-const WINDOWS_AT_ONCE = 3;
+const WINDOWS_AT_ONCE = 2;
+// One call per year (migrations/forecast_source_pack.sql): a page of 1,000 rows
+// totals its year again, so a year of 9 pages cost 9 totals. Page by page before it.
+const PACK_KIND = { forecast_source_months_between: 'months', forecast_source_orders_between: 'orders', forecast_history_for_me_between: 'mine' };
+async function readYear(fn, companyId, order, from, to, state) {
+  if (state.pack) {
+    const { data, error } = await supabase.rpc('forecast_source_pack', { p_kind: PACK_KIND[fn], p_company: companyId, p_from: from, p_to: to });
+    if (!error) return data || [];
+    if (!missingFn(error)) fail(error);
+    state.pack = false;
+  }
+  return all(() => order.reduce((q, c) => q.order(c), supabase.rpc(fn, { p_company: companyId, p_from: from, p_to: to })));
+}
 /** Calendar-year windows [from, to) covering first..last month ("yyyy-MM-01"), both included. */
 export function yearWindows(firstMonth, lastMonth) {
   const out = [];
@@ -103,13 +115,13 @@ async function readWindows(fn, companyId, order, fromMonth = null, beforeMonth =
     .filter(([a]) => !beforeMonth || a < beforeMonth)
     .map(([a, b]) => [a, beforeMonth && beforeMonth < b ? beforeMonth : b]);
   const parts = new Array(wins.length);
+  const state = { pack: true };
   let next = 0;
   const worker = async () => {
     while (next < wins.length) {
       const i = next; next += 1;
       // eslint-disable-next-line no-await-in-loop
-      parts[i] = await all(() => order.reduce((q, c) => q.order(c),
-        supabase.rpc(fn, { p_company: companyId, p_from: wins[i][0], p_to: wins[i][1] })));
+      parts[i] = await readYear(fn, companyId, order, wins[i][0], wins[i][1], state);
     }
   };
   await Promise.all(Array.from({ length: Math.min(WINDOWS_AT_ONCE, wins.length) }, worker));

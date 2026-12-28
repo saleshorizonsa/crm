@@ -135,7 +135,25 @@ export async function setBatchStatus(id, status) {
   if (error) fail(error);
 }
 /** A batch's months: [{ month: 'yyyy-MM', export_net, internal_net, lines }]. */
-export async function batchMonths(id) {
+// Large files (JASCO Steels: five of 40,000 lines) take a moment each: two at a time,
+// and a page that asks again while a read is running shares it.
+const monthsRunning = new Map();
+let monthsActive = 0;
+const monthsQueue = [];
+export function batchMonths(id) {
+  if (monthsRunning.has(id)) return monthsRunning.get(id);
+  const p = (async () => {
+    if (monthsActive >= 2) await new Promise((go) => { monthsQueue.push(go); });
+    else monthsActive += 1;
+    try { return await readBatchMonths(id); } finally {
+      const go = monthsQueue.shift();
+      if (go) go(); else monthsActive -= 1;
+    }
+  })().finally(() => { monthsRunning.delete(id); });
+  monthsRunning.set(id, p);
+  return p;
+}
+async function readBatchMonths(id) {
   const { data, error } = await supabase.rpc('erp_batch_months', { p_batch: id });
   if (error) fail(error);
   return (data || []).map((r) => ({ month: String(r.month).slice(0, 7), export_net: Number(r.export_net) || 0, internal_net: Number(r.internal_net) || 0, lines: Number(r.lines) || 0 }));
