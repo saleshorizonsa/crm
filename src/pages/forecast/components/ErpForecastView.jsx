@@ -14,7 +14,7 @@ import { listBatches, batchMonths, companyUsers } from "../../../services/erpSer
 import {
   pickRun, actualByMonth, actualWindow, historyBack, monthRows, soFar, customerRows, companyError, addMonths,
   parseView, viewKey, inView, backtestFor, forecastByMonth, rangeWith, historyRows, historyByMonth,
-  chartPoints, groupRows, accuracyOf, tonsByGroupMonth, newCustomersFor, withNewCustomers,
+  chartPoints, groupRows, accuracyOf, tonsByGroupMonth, newCustomersFor, withNewCustomers, teamsOf, teamTotals,
 } from "../../../utils/erpForecastView";
 import { exportView, exportTons, boardPdf } from "../../../utils/erpForecastExport";
 import { Note, Section, Table, Td, SAR, pctText, monthLabel, dayLabel, Btn } from "../../settings/components/erp/ui";
@@ -164,14 +164,17 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   }, [phaseB, scoped, companyId, base.runs]);
   const S = run?.summary || {};
   const through = run ? String(run.data_through).slice(0, 7) : null;
-  const view = useMemo(() => parseView(viewSel), [viewSel]);
+  // Teams come from the reporting line (users); a division company with one manager never shows them.
+  const teamOf = useMemo(() => teamsOf(base.org), [base.org]);
+  const view = useMemo(() => { const v = parseView(viewSel); return v.level === "team" ? { ...v, teamOf } : v; }, [viewSel, teamOf]);
 
   const divName = (id) => (id ? (state.divisions?.[id] || L("Division", "قسم")) : L("Unassigned", "غير مُسنَد"));
   const ownerName = (id) => (id ? (state.users?.[id] || L("Salesman", "مندوب")) : L("Unassigned", "غير مُسنَد"));
   const statusText = (s) => (language === "ar" ? STATUS_AR[s] : STATUS[s]?.label) || "—";
   const wholeName = scoped ? (me?.role === "salesman" ? L("My customers", "عملائي") : L("My team", "فريقي")) : L("Whole company", "الشركة كاملة");
   const viewName = view.level === "company" ? wholeName
-    : view.level === "division" ? `${L("Division", "القسم")}: ${divName(view.id)}` : `${L("Salesman", "المندوب")}: ${ownerName(view.id)}`;
+    : view.level === "division" ? `${L("Division", "القسم")}: ${divName(view.id)}`
+    : view.level === "team" ? `${L("Team", "الفريق")}: ${ownerName(view.id)}` : `${L("Salesman", "المندوب")}: ${ownerName(view.id)}`;
 
   // Model lines, and the lines with the approved adjustments (Phase B "Adjusted").
   const approvedCount = adj.rows.filter((a) => a.status === "approved").length;
@@ -180,6 +183,11 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
 
   // Every division and salesman in the run, for the selector (largest first).
   const allLevels = useMemo(() => (detail ? levelTotals(lines, detail.backtest) : []), [detail, lines]);
+
+  const allTeams = useMemo(() => (scoped ? [] : teamTotals(lines, teamOf)), [scoped, lines, teamOf]);
+  const hasTeams = allTeams.length > 0;
+  // A company with teams and no divisions (JASCO Steels): the team takes the place of the division.
+  const noDivisions = hasTeams && !allLevels.some((e) => e.level === "division" && e.id);
 
   // History rows under a division and a salesman, by the model's rule (see utils/erpForecastView:historyRows).
   const attribute = useMemo(() => {
@@ -301,9 +309,24 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return customers;
-    return customers.filter((c) => [c.name, c.key, ...c.groups, state.users?.[c.owner_id], state.divisions?.[c.division_id]]
+    return customers.filter((c) => [c.name, c.key, ...c.groups, state.users?.[c.owner_id], state.divisions?.[c.division_id], noDivisions ? state.users?.[teamOf.get(c.owner_id)] : null]
       .some((x) => String(x || "").toLowerCase().includes(s)));
-  }, [customers, q, state.users, state.divisions]);
+  }, [customers, q, state.users, state.divisions, noDivisions, teamOf]);
+
+  // Last 12 months of each team, from the ERP lines put under salesmen by the page's rule.
+  const teamLast = useMemo(() => {
+    if (!hasTeams || !allHist || !run) return null;
+    const last = String(run.data_through).slice(0, 7);
+    const from = addMonths(last, -11);
+    const m = new Map();
+    allHist.forEach((h) => {
+      const k = String(h.month).slice(0, 7);
+      if (k < from || k > last) return;
+      const id = teamOf.get(h.owner_id) || null;
+      m.set(id, (m.get(id) || 0) + (Number(h.net) || 0));
+    });
+    return m;
+  }, [hasTeams, allHist, run, teamOf]);
 
   const total = fcMonths.reduce((a, m) => a + (Number(m.value) || 0), 0);
   const totalTons = fcMonths.reduce((a, m) => a + (Number(m.qty) || 0), 0);
@@ -311,7 +334,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const high = fcMonths.some((m) => m.high != null) ? fcMonths.reduce((a, m) => a + (Number(m.high) || 0), 0) : null;
   const change = last12 && last12.months === 12 && last12.total ? (total - last12.total) / last12.total : null;
   const divisions = levels.filter((e) => e.level === "division").map((e) => {
-    const n = view.level === "salesman" ? null
+    const n = view.level === "salesman" || view.level === "team" ? null
       : newCustomersFor(S.new_customers, { level: "division", id: e.id }, vLines.filter((l) => (l.division_id || null) === (e.id || null)), scoped);
     if (!n) return { ...e, newCustomers: 0 };
     return { ...e, newCustomers: n.value, value: e.value + n.value, low: e.low == null ? null : e.low + n.low, high: e.high == null ? null : e.high + n.high };
@@ -319,6 +342,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const divNc = divisions.some((e) => e.newCustomers > 0);
   const existingTotal = total - (ncv ? ncv.value : 0);
   const salesmen = levels.filter((e) => e.level === "salesman");
+  const teams = view.level === "company" ? allTeams : [];
   const share = (v) => (total ? pctText(v / total, 0) : "—");
   const histWait = (view.level !== "company" || scoped) && !actual;
   const modelTotal = vModelLines.reduce((a, l) => a + (Number(l.value) || 0), 0);
@@ -363,7 +387,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
         companyName, viewName, run, names,
         tiles: { next12: total, low, high, tons: totalTons, last12: last12?.months === 12 ? last12.total : null, change, error: err,
           existing: ncv ? existingTotal : null, newCustomers: ncv ? ncv.value : null },
-        months: rows, groups, divisions, salesmen, accuracy: acc,
+        months: rows, groups, divisions: noDivisions ? [] : divisions, teams, teamName: noDivisions ? (c) => ownerName(teamOf.get(c.owner_id)) : null, salesmen, accuracy: acc,
         customers: customers.map((c) => ({ ...c, statusText: statusText(c.status) })),
       }, exportBase);
     } catch (e) { setExportErr(e.message); }
@@ -458,11 +482,16 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
           <select value={viewSel} onChange={(e) => { setViewSel(e.target.value); setOpenKey(null); setLimit(SHOW); }}
             className="px-2 py-1.5 text-sm border border-gray-300 rounded-md min-w-[16rem]" data-testid="erpfc-view">
             <option value="company">{wholeName}</option>
-            <optgroup label={L("Division", "القسم")}>
+            {!noDivisions && <optgroup label={L("Division", "القسم")}>
               {allLevels.filter((e) => e.level === "division").map((e) => (
                 <option key={`d${e.id}`} value={viewKey({ level: "division", id: e.id })}>{divName(e.id)}</option>
               ))}
-            </optgroup>
+            </optgroup>}
+            {hasTeams && <optgroup label={L("Team", "الفريق")}>
+              {allTeams.map((e) => (
+                <option key={`t${e.id}`} value={viewKey({ level: "team", id: e.id })}>{ownerName(e.id)}</option>
+              ))}
+            </optgroup>}
             <optgroup label={L("Salesman", "المندوب")}>
               {allLevels.filter((e) => e.level === "salesman").map((e) => (
                 <option key={`s${e.id}`} value={viewKey({ level: "salesman", id: e.id })}>{ownerName(e.id)}</option>
@@ -622,7 +651,23 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
 
       {/* Divisions and salesmen */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Section title={L("By division", "حسب القسم")} sub={L("Next 12 months.", "الأشهر الـ12 القادمة.")}>
+        {teams.length > 0 && (
+          <Section title={L("By team", "حسب الفريق")} sub={L("Next 12 months against the last 12 months. Team = the manager above the customer's salesman.", "الأشهر الـ12 القادمة مقابل آخر 12 شهراً. الفريق = المدير المسؤول عن مندوب العميل.")}>
+            <Table testid="erpfc-teams" head={[L("Team", "الفريق"), { label: L("SAR", "ريال"), right: true }, { label: L("Tons", "طن"), right: true }, { label: L("Share", "الحصة"), right: true }, { label: L("Last 12 months, SAR", "آخر 12 شهراً، ريال"), right: true }]}>
+              {teams.map((e) => (
+                <tr key={e.id || "none"} data-testid="erpfc-team-row">
+                  <Td>{ownerName(e.id)}</Td><Td right>{n0(e.value)}</Td><Td right>{t0(e.qty)}</Td><Td right>{share(e.value)}</Td>
+                  <Td right className="text-gray-500">{teamLast ? n0(teamLast.get(e.id || null) || 0) : "…"}</Td>
+                </tr>
+              ))}
+              {ncv && (
+                <tr data-testid="erpfc-team-new"><Td className="text-gray-600">{L("New customers (estimate, not split by team)", "عملاء جدد (تقدير، غير موزّع على الفرق)")}</Td>
+                  <Td right>{n0(ncv.value)}</Td><Td right>—</Td><Td right>{share(ncv.value)}</Td><Td right>—</Td></tr>
+              )}
+            </Table>
+          </Section>
+        )}
+        {!noDivisions && <Section title={L("By division", "حسب القسم")} sub={L("Next 12 months.", "الأشهر الـ12 القادمة.")}>
           <Table testid="erpfc-divisions" head={[L("Division", "القسم"), { label: L("SAR", "ريال"), right: true }, ...(divNc ? [{ label: L("of which new customers", "منها عملاء جدد"), right: true }] : []), { label: L("Tons", "طن"), right: true }, { label: L("Share", "الحصة"), right: true }, { label: L("Likely range", "النطاق المرجّح"), right: true }]}>
             {divisions.map((e) => (
               <tr key={e.id || "none"} data-testid="erpfc-division-row">
@@ -631,7 +676,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
               </tr>
             ))}
           </Table>
-        </Section>
+        </Section>}
         <Section title={L("By salesman", "حسب المندوب")} sub={L("Next 12 months. Owner = the customer's CRM owner.", "الأشهر الـ12 القادمة. المالك = مالك العميل في النظام.")}>
           <Table testid="erpfc-salesmen" head={[L("Salesman", "المندوب"), { label: L("SAR", "ريال"), right: true }, { label: L("Tons", "طن"), right: true }, { label: L("Share", "الحصة"), right: true }, { label: L("Likely range", "النطاق المرجّح"), right: true }]}>
             {salesmen.map((e) => (
@@ -650,7 +695,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
           placeholder={L("Search customer, group, salesman, division", "ابحث عن عميل أو مجموعة أو مندوب أو قسم")}
           className="px-2 py-1 text-sm border border-gray-300 rounded-md min-w-[16rem]" data-testid="erpfc-search" />}>
         <Table testid="erpfc-customers" head={[L("Customer", "العميل"), L("Product groups", "مجموعات المنتجات"), L("Status", "الحالة"),
-          L("Salesman", "المندوب"), L("Division", "القسم"), { label: L("Next 12 months, tons", "الـ12 القادمة، طن"), right: true },
+          L("Salesman", "المندوب"), noDivisions ? L("Team", "الفريق") : L("Division", "القسم"), { label: L("Next 12 months, tons", "الـ12 القادمة، طن"), right: true },
           { label: L("Next 12 months, SAR", "الأشهر الـ12 القادمة، ريال"), right: true }, { label: L("Share", "الحصة"), right: true }]}>
           {shown.slice(0, limit).map((c) => (
             <React.Fragment key={c.key}>
@@ -664,7 +709,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
                 <Td className="text-xs text-gray-600">{c.groups.join(", ")}</Td>
                 <Td>{statusText(c.status)}</Td>
                 <Td>{ownerName(c.owner_id)}</Td>
-                <Td>{divName(c.division_id)}{c.otherDivisions > 0 && <span className="text-xs text-gray-500"> +{c.otherDivisions}</span>}</Td>
+                <Td>{noDivisions ? ownerName(teamOf.get(c.owner_id)) : divName(c.division_id)}{c.otherDivisions > 0 && <span className="text-xs text-gray-500"> +{c.otherDivisions}</span>}</Td>
                 <Td right>{t0(c.qty)}</Td>
                 <Td right>{n0(c.value)}</Td>
                 <Td right className="text-gray-500">{share(c.value)}</Td>
@@ -725,9 +770,9 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
                 <tbody>{groups.map((g) => <tr key={g.group} className="border-b border-gray-100"><td className="py-0.5">{g.group}</td><td className="text-end">{t0(g.qty)}</td><td className="text-end">{n0(g.value)}</td><td className="text-end">{n0(g.lastValue)}</td></tr>)}</tbody>
               </table>
               <table className="w-full">
-                <thead><tr className="border-b text-gray-600"><th className="text-start py-1">{view.level === "company" ? L("Division", "القسم") : L("Salesman", "المندوب")}</th><th className="text-end">{L("SAR", "ريال")}</th><th className="text-end">{L("Share", "الحصة")}</th><th className="text-end">{L("Likely range", "النطاق المرجّح")}</th></tr></thead>
-                <tbody>{(view.level === "company" ? divisions : salesmen).map((e) => (
-                  <tr key={e.id || "none"} className="border-b border-gray-100"><td className="py-0.5">{view.level === "company" ? divName(e.id) : ownerName(e.id)}</td><td className="text-end">{n0(e.value)}</td><td className="text-end">{share(e.value)}</td><td className="text-end">{e.low == null ? "—" : `${n0(e.low)} – ${n0(e.high)}`}</td></tr>
+                <thead><tr className="border-b text-gray-600"><th className="text-start py-1">{view.level !== "company" ? L("Salesman", "المندوب") : noDivisions ? L("Team", "الفريق") : L("Division", "القسم")}</th><th className="text-end">{L("SAR", "ريال")}</th><th className="text-end">{L("Share", "الحصة")}</th><th className="text-end">{L("Likely range", "النطاق المرجّح")}</th></tr></thead>
+                <tbody>{(view.level !== "company" ? salesmen : noDivisions ? teams : divisions).map((e) => (
+                  <tr key={e.id || "none"} className="border-b border-gray-100"><td className="py-0.5">{view.level === "company" && !noDivisions ? divName(e.id) : ownerName(e.id)}</td><td className="text-end">{n0(e.value)}</td><td className="text-end">{share(e.value)}</td><td className="text-end">{e.low == null ? "—" : `${n0(e.low)} – ${n0(e.high)}`}</td></tr>
                 ))}</tbody>
               </table>
             </div>
