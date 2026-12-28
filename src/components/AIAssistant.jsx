@@ -176,7 +176,7 @@ Keep responses concise and actionable. Maximum 3-4 sentences unless drafting a m
       {/* ── Chat panel ── */}
       {isOpen && (
         <div
-          className="fixed bottom-20 right-6 z-[500] flex flex-col bg-white rounded-xl shadow-xl overflow-hidden"
+          className="fixed bottom-20 right-6 lg:right-[calc(var(--side-right,0px)+1.5rem)] z-[500] flex flex-col bg-white rounded-xl shadow-xl overflow-hidden"
           style={{ width: 360, height: 480, animation: "aiSlideUp 0.2s ease-out" }}
         >
           {/* Header */}
@@ -315,7 +315,7 @@ Keep responses concise and actionable. Maximum 3-4 sentences unless drafting a m
       <button
         onClick={() => setIsOpen((v) => !v)}
         className={[
-          "fixed bottom-6 right-6 z-[500]",
+          "fixed bottom-6 right-6 lg:right-[calc(var(--side-right,0px)+1.5rem)] z-[500]",
           "w-12 h-12 rounded-full",
           "bg-purple-600 hover:bg-purple-700",
           "text-white shadow-lg hover:shadow-xl",

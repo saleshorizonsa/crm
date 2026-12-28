@@ -13,6 +13,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import NewVersionNotice from "./components/NewVersionNotice";
 import ViewOnlyNotice from "./components/ViewOnlyNotice";
 import AIAssistant from "./components/AIAssistant";
+import SideMenu from "./components/ui/SideMenu";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { HomeRedirect } from "./components/HomeRedirect";
 import { AuthProvider } from "./contexts/AuthContext";
@@ -99,6 +100,9 @@ const Routes = () => {
               <ScrollToTop />
               <NewVersionNotice />
               <ViewOnlyNotice />
+              <ErrorBoundary variant="silent" name="SideMenu">
+                <SideMenu />
+              </ErrorBoundary>
               <PageErrorBoundary>
               <RouterRoutes>
                 {/* Public routes */}

@@ -37,7 +37,7 @@ export default function ReturnsReadNotice() {
       role="alert"
       data-testid="returns-read-notice"
       dir={ar ? "rtl" : "ltr"}
-      className="fixed z-[700] bottom-4 left-4 right-4 sm:right-auto sm:w-[380px] bg-amber-50 border border-amber-300 text-amber-900 rounded-xl shadow-lg px-4 py-3"
+      className="fixed z-[700] bottom-4 left-4 right-4 sm:right-auto lg:left-[calc(var(--side-left,0px)+1rem)] sm:w-[380px] bg-amber-50 border border-amber-300 text-amber-900 rounded-xl shadow-lg px-4 py-3"
     >
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
