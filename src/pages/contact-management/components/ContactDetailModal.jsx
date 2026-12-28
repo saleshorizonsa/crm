@@ -305,7 +305,7 @@ const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen, onLost
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={e => { e.stopPropagation(); setShowLogActivityModal(true); }}
+                        data-edit onClick={e => { e.stopPropagation(); setShowLogActivityModal(true); }}
                         className="text-xs px-2.5 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium flex items-center gap-1"
                       >
                         <Icon name="Plus" size={11} /> Log
@@ -335,7 +335,7 @@ const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen, onLost
                 {contact && (
                   <Button
                     variant="ghost"
-                    onClick={handleDeleteClick}
+                    data-edit onClick={handleDeleteClick}
                     type="button"
                     disabled={isDeleting}
                     className="text-destructive hover:text-destructive hover:bg-destructive/10"
@@ -354,7 +354,7 @@ const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen, onLost
                 >
                   {t("common.cancel")}
                 </Button>
-                <Button variant="primary" type="submit" disabled={isDeleting}>
+                <Button variant="primary" data-edit type="submit" disabled={isDeleting}>
                   <Icon name="Save" size={16} className="mr-2" />
                   {contact ? t("contacts.updateClient") : t("contacts.createClient")}
                 </Button>
@@ -446,7 +446,7 @@ const ContactDetailModal = ({ contact, onSave, onClose, onDelete, isOpen, onLost
                   {deleteReferences?.totalReferences === 0 && (
                     <Button
                       variant="destructive"
-                      onClick={handleDeleteConfirm}
+                      data-edit onClick={handleDeleteConfirm}
                       loading={isDeleting}
                     >
                       {isDeleting ? t("deals.deleting") : t("contacts.deleteClient")}

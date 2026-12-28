@@ -74,7 +74,7 @@ export default function InsightsMyWork({
         <LogVisit companyId={companyId} userId={userId} onSaved={load} />
         <button
           type="button"
-          onClick={() => setShowLog(true)}
+          data-edit onClick={() => setShowLog(true)}
           data-testid="log-activity"
           className="flex items-center gap-1.5 text-xs font-medium border border-gray-300 rounded-lg px-3 py-1.5 bg-white hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >

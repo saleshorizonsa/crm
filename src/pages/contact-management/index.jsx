@@ -344,7 +344,7 @@ const ContactManagement = () => {
 
           <Button
             variant="primary"
-            onClick={handleCreateContact}
+            data-edit onClick={handleCreateContact}
             iconName="Plus"
             iconPosition="left"
           >
@@ -388,12 +388,12 @@ const ContactManagement = () => {
               <ContactFilters filters={filters} onFilterChange={setFilters} />
             </div>
             {selectedRows.length > 0 && (
-              <BulkActionsBar
+              <div data-edit><BulkActionsBar
                 selectedCount={selectedRows.length}
                 onDelete={() => handleDeleteContacts(selectedRows)}
                 onSetStrategy={mayManage ? () => setBulkStrategy(true) : undefined}
                 onSetDivision={mayManageDivision ? () => setBulkDivision(true) : undefined}
-              />
+              /></div>
             )}
           </div>
 

@@ -242,7 +242,7 @@ export default function PlanApprovalsModule({ adminCompany, onChange }) {
                 <>
                   <button
                     disabled={busy}
-                    onClick={() => handleApprove(row)}
+                    data-edit onClick={() => handleApprove(row)}
                     className="text-xs px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
                     {busy ? 'Working…' : 'Approve & Lock'}
@@ -296,7 +296,7 @@ export default function PlanApprovalsModule({ adminCompany, onChange }) {
               </button>
               <button
                 disabled={!reason.trim() || busyId === rejecting.id}
-                onClick={handleReject}
+                data-edit onClick={handleReject}
                 className="text-xs px-3 py-1.5 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
               >
                 Send Back

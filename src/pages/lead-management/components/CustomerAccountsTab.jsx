@@ -136,7 +136,7 @@ export default function CustomerAccountsTab({ accounts, loading, role, onCreateD
                     </td>
                     <td className="px-4 py-3 text-center">
                       <button
-                        onClick={e => { e.stopPropagation(); onCreateDeal(account); }}
+                        data-edit onClick={e => { e.stopPropagation(); onCreateDeal(account); }}
                         className="text-xs px-2.5 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-700 font-medium whitespace-nowrap"
                       >
                         + Deal

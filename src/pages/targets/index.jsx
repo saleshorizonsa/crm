@@ -165,7 +165,7 @@ function SupervisorTargetsPage() {
           <p className="text-sm text-gray-500">Loading targets…</p>
         ) : (
           <>
-            <SupervisorSalesTargetAssignment
+            <div data-edit><SupervisorSalesTargetAssignment
               companyId={company?.id}
               supervisorTargets={myTargets}
               existingTeamTargets={assignedTargets}
@@ -177,7 +177,7 @@ function SupervisorTargetsPage() {
                 setRefreshKey((k) => k + 1);
                 load();
               }}
-            />
+            /></div>
 
             {assignedTargets.length > 0 ? (
               <SalesTargetTable

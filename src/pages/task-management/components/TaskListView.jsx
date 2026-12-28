@@ -323,7 +323,7 @@ const TaskListView = ({
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() =>
+                        data-edit onClick={() =>
                           onTaskUpdate({
                             ...task,
                             status: "completed",
@@ -350,7 +350,7 @@ const TaskListView = ({
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => onTaskDelete(task.id)}
+                      data-edit onClick={() => onTaskDelete(task.id)}
                       title={t("tasks.deleteTask2")}
                     >
                       <Icon name="Trash2" size={16} className="text-red-600" />

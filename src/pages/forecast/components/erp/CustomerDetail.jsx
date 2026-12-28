@@ -66,7 +66,7 @@ export default function CustomerDetail({ customer, lines, hist, dataThrough, L, 
                     {adjust.byGroup.get(g.group).status === "approved" ? L("Approved", "معتمد") : L("Waiting", "بانتظار")}: {n0(adjust.byGroup.get(g.group).new_value)}
                   </span>
                 ) : (!adjust.locked && g.status ? (
-                  <Btn kind="link" onClick={() => setEditing(g.group)} data-testid="erpfc-cust-adjust">{L("Adjust", "تعديل")}</Btn>
+                  <Btn kind="link" data-edit onClick={() => setEditing(g.group)} data-testid="erpfc-cust-adjust">{L("Adjust", "تعديل")}</Btn>
                 ) : null)}
               </Td>
             )}
@@ -167,7 +167,7 @@ function AdjustForm({ group, customerName, model, L, onSave, onCancel, direct = 
       {err && <Note tone="error" data-testid="erpfc-adjust-error">{err}</Note>}
       <div className="flex justify-end gap-2">
         <Btn kind="secondary" onClick={guard.requestClose} data-testid="erpfc-adjust-cancel">{L("Cancel", "إلغاء")}</Btn>
-        <Btn onClick={save} disabled={busy} data-testid="erpfc-adjust-save">{busy ? L("Saving…", "جارٍ الحفظ…") : direct ? L("Apply", "تطبيق") : L("Propose", "اقتراح")}</Btn>
+        <Btn data-edit onClick={save} disabled={busy} data-testid="erpfc-adjust-save">{busy ? L("Saving…", "جارٍ الحفظ…") : direct ? L("Apply", "تطبيق") : L("Propose", "اقتراح")}</Btn>
       </div>
     </div>
       {guard.dialog}
@@ -283,7 +283,7 @@ function ModelGroup({ customer, g, choice: runChoice, dataThrough, L, adjust, ba
             <Td right className="font-medium">{n0(choice.models[k].value)}</Td>
             <Td right>{errText(choice.errors?.[k])}</Td>
             <Td>{canUse && k !== (choice.used || "current") && (
-              <Btn kind="link" onClick={() => choose(k)} data-testid="erpfc-models-use">{L("Use this model", "استخدم هذا النموذج")}</Btn>
+              <Btn kind="link" data-edit onClick={() => choose(k)} data-testid="erpfc-models-use">{L("Use this model", "استخدم هذا النموذج")}</Btn>
             )}</Td>
           </tr>
         ))}
@@ -303,7 +303,7 @@ function ModelGroup({ customer, g, choice: runChoice, dataThrough, L, adjust, ba
           <p className="text-xs text-gray-500">{adjust.direct ? L("As a manager, this applies at once.", "بصفتك مديراً، يُطبَّق هذا فوراً.") : L("Your manager approves it.", "يعتمده مديرك.")}</p>
           {err && <Note tone="error" data-testid="erpfc-models-error">{err}</Note>}
           <div className="flex gap-2">
-            <Btn onClick={save} disabled={busy} data-testid="erpfc-models-save">{busy ? L("Saving…", "جارٍ الحفظ…") : adjust.direct ? L("Apply", "تطبيق") : L("Propose", "اقتراح")}</Btn>
+            <Btn data-edit onClick={save} disabled={busy} data-testid="erpfc-models-save">{busy ? L("Saving…", "جارٍ الحفظ…") : adjust.direct ? L("Apply", "تطبيق") : L("Propose", "اقتراح")}</Btn>
             <Btn kind="secondary" onClick={() => setPick(null)}>{L("Cancel", "إلغاء")}</Btn>
           </div>
         </div>

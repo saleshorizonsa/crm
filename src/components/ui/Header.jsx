@@ -142,7 +142,7 @@ const Header = ({
       : []),
     // A standalone page rather than an Admin Dashboard tab: /admin-dashboard is
     // admin-only, and the people who reassign records are Sales Managers.
-    ...(["manager", "director", "head", "admin"].includes(userProfile?.role)
+    ...(["manager", "director", "head", "admin"].includes(userProfile?.role) && !userProfile?.is_read_only
       ? [{ label: "Reassign Records", path: "/reassign-records", icon: "ArrowLeftRight" }]
       : []),
     { label: t("nav.tasks"), path: "/task-management", icon: "ListTodo" },
@@ -213,6 +213,7 @@ const Header = ({
     }
   };
 
+  const viewOnlyLabel = language === "ar" ? "للعرض فقط" : "View only";
   const currentPath = window.location?.pathname;
   // Highlight "More" when the current page lives inside its dropdown (e.g. Tasks)
   const moreIsActive = secondaryItems?.some((item) => currentPath === item?.path);
@@ -316,6 +317,14 @@ const Header = ({
 
           <div className="flex-1" />
 
+          {userProfile?.is_read_only && (
+            <span data-testid="view-only-label" title={viewOnlyLabel}
+              className="flex items-center gap-1 px-2 py-1 mr-2 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium whitespace-nowrap">
+              <Icon name="Eye" size={13} />
+              <span className="hidden sm:inline">{viewOnlyLabel}</span>
+            </span>
+          )}
+
           {/* Company Switcher — dropdown for admin/director, static label for all other roles */}
           <div className="mr-2">
             <CompanySwitcher />
@@ -377,7 +386,9 @@ const Header = ({
                     {userProfile?.full_name || "Loading..."}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {userProfile?.role
+                    {userProfile?.is_read_only
+                      ? viewOnlyLabel
+                      : userProfile?.role
                       ? capitalize(userProfile.role)
                       : "Loading..."}
                   </p>

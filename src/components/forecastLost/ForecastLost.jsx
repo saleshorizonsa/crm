@@ -97,7 +97,7 @@ export function LostAction({ contactId, lost, onChanged, compact = false }) {
   if (lost) {
     return (
       <span className="inline-flex flex-wrap items-center gap-2">
-        <button type="button" className={`${btn} border-gray-300 text-gray-700 hover:bg-gray-50`} disabled={busy} onClick={() => act(false)} data-testid="fc-lost-undo">
+        <button type="button" className={`${btn} border-gray-300 text-gray-700 hover:bg-gray-50`} disabled={busy} data-edit onClick={() => act(false)} data-testid="fc-lost-undo">
           {L("Undo lost", "إلغاء الفقد")}
         </button>
         {err && <span className="text-xs text-red-600" data-testid="fc-lost-error">{err}</span>}
@@ -106,7 +106,7 @@ export function LostAction({ contactId, lost, onChanged, compact = false }) {
   }
   if (!ask) {
     return (
-      <button type="button" className={`${btn} border-red-300 text-red-700 hover:bg-red-50`} onClick={() => { setAsk(true); setErr(""); }} data-testid="fc-lost-mark">
+      <button type="button" className={`${btn} border-red-300 text-red-700 hover:bg-red-50`} data-edit onClick={() => { setAsk(true); setErr(""); }} data-testid="fc-lost-mark">
         {L("Confirm lost", "تأكيد الفقد")}
       </button>
     );

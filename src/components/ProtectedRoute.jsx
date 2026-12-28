@@ -5,6 +5,7 @@ import { landingPathForRole } from "../utils/landingPath";
 import RouteNotice from "./RouteNotice";
 import { usePageAccess } from "../contexts/PageAccessContext";
 import { HIDDEN_PAGE_NOTICE } from "../utils/pageAccess";
+import { isViewOnlyUser } from "../utils/viewOnly";
 
 const Spinner = () => (
   <div className="flex items-center justify-center h-screen">
@@ -26,7 +27,8 @@ const Spinner = () => (
 // admin has hidden it for this user, its URL redirects to the user's landing
 // page with one line of explanation. The role checks above it are unchanged:
 // the role is the ceiling, the per-user setting can only hide within it.
-export const ProtectedRoute = ({ children, requiredRole, allowedRoles, denyNotice, page = null }) => {
+// `noViewOnly`: a page that only changes data is not offered to a view-only user.
+export const ProtectedRoute = ({ children, requiredRole, allowedRoles, denyNotice, page = null, noViewOnly = false }) => {
   const { user, userProfile, loading } = useAuth();
   const location = useLocation();
   const access = usePageAccess();
@@ -94,6 +96,10 @@ export const ProtectedRoute = ({ children, requiredRole, allowedRoles, denyNotic
         <Navigate to={landing} replace state={{ notice: denyNotice }} />
       );
     }
+  }
+
+  if (noViewOnly && isViewOnlyUser(userProfile)) {
+    return <Navigate to="/" replace />;
   }
 
   // Check role-based access if a role restriction is specified

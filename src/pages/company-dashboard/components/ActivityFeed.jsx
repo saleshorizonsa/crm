@@ -85,7 +85,7 @@ const ActivityFeed = ({
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold text-card-foreground">{title}</h3>
         <button
-          onClick={() => setShowActivityModal(true)}
+          data-edit onClick={() => setShowActivityModal(true)}
           className="text-sm text-primary hover:text-primary/80 transition-enterprise"
         >
           {t("common.viewAll")}

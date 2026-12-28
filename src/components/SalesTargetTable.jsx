@@ -534,7 +534,7 @@ const SalesTargetTable = ({
                         <div className="flex items-center justify-end gap-0.5">
                           {onEdit && (
                             <button
-                              onClick={() => onEdit(editTarget)}
+                              data-edit onClick={() => onEdit(editTarget)}
                               className="p-1.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-colors"
                               title="Edit target"
                             >
@@ -543,7 +543,7 @@ const SalesTargetTable = ({
                           )}
                           {onDelete && (
                             <button
-                              onClick={() => onDelete(deleteTarget)}
+                              data-edit onClick={() => onDelete(deleteTarget)}
                               className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-500 transition-colors"
                               title="Delete target"
                             >

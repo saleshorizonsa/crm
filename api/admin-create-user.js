@@ -30,6 +30,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const CREATABLE_ROLES = ["salesman", "supervisor", "manager", "director", "viewer"];
 const CALLER_ROLES = ["admin", "director"];
 
+// "view_only" is not a database role: it is a director with users.is_read_only
+// and one director_companies row per ticked company (view_only_users.sql).
+// Only an administrator may create one.
+const VIEW_ONLY = "view_only";
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -61,20 +66,21 @@ export default async function handler(req, res) {
   // 2. Are they an active administrator or director?
   const { data: caller, error: callerError } = await admin
     .from("users")
-    .select("id, role, is_active")
+    .select("*") // is_read_only is absent until view_only_users.sql is applied
     .eq("id", callerId)
     .maybeSingle();
   if (callerError) {
     console.error("[admin-create-user] caller lookup failed:", callerError.message);
     return res.status(500).json({ error: "Could not verify your permissions." });
   }
-  if (!caller || caller.is_active !== true || !CALLER_ROLES.includes(caller.role)) {
+  if (!caller || caller.is_active !== true || !CALLER_ROLES.includes(caller.role) || caller.is_read_only === true) {
     console.warn(`[admin-create-user] refused: caller ${callerId} is not an active admin or director`);
     return res.status(403).json({ error: "Only an administrator or director can create users." });
   }
 
   // 3. Validate the request.
-  const { fullName, email, password, role, companyId, supervisorId } = req.body || {};
+  const { fullName, email, password, role, companyId, companyIds, supervisorId } = req.body || {};
+  const viewOnly = role === VIEW_ONLY;
 
   const name = typeof fullName === "string" ? fullName.trim().replace(/\s+/g, " ") : "";
   if (!name) return res.status(400).json({ error: "Full name is required." });
@@ -94,7 +100,10 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: `Password must be ${MAX_PASSWORD_LENGTH} characters or fewer.` });
   }
 
-  if (!CREATABLE_ROLES.includes(role)) {
+  if (viewOnly && caller.role !== "admin") {
+    return res.status(403).json({ error: "Only an administrator can create a view-only user." });
+  }
+  if (!viewOnly && !CREATABLE_ROLES.includes(role)) {
     return res.status(400).json({ error: "Please choose a valid role." });
   }
 
@@ -114,8 +123,27 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "That company does not exist or is inactive." });
   }
 
+  let links = [];
+  if (viewOnly) {
+    if (!("is_read_only" in caller)) {
+      return res.status(409).json({ error: "View-only access is not switched on in the database yet." });
+    }
+    links = Array.isArray(companyIds) ? [...new Set(companyIds)] : [];
+    if (!links.length || links.length > 50 || !links.every((id) => typeof id === "string" && UUID_RE.test(id)) || !links.includes(companyId)) {
+      return res.status(400).json({ error: "Please select at least one company." });
+    }
+    const { data: rows, error: linkError } = await admin.from("companies").select("id").in("id", links).eq("is_active", true);
+    if (linkError) {
+      console.error("[admin-create-user] companies lookup failed:", linkError.message);
+      return res.status(500).json({ error: "Could not load the companies." });
+    }
+    if ((rows || []).length !== links.length) {
+      return res.status(400).json({ error: "One of the companies does not exist or is inactive." });
+    }
+  }
+
   let reportsTo = null;
-  if (supervisorId !== undefined && supervisorId !== null && supervisorId !== "") {
+  if (!viewOnly && supervisorId !== undefined && supervisorId !== null && supervisorId !== "") {
     if (typeof supervisorId !== "string" || !UUID_RE.test(supervisorId)) {
       return res.status(400).json({ error: "The 'reports to' user is not valid." });
     }
@@ -167,17 +195,28 @@ export default async function handler(req, res) {
 
   // 6. Create the profile; undo the login if that fails.
   const now = new Date().toISOString();
-  const { error: profileError } = await admin.from("users").insert({
+  let { error: profileError } = await admin.from("users").insert({
     id: newId,
     email: cleanEmail,
     full_name: name,
-    role,
+    role: viewOnly ? "director" : role,
+    ...(viewOnly ? { is_read_only: true } : {}),
     company_id: companyId,
     supervisor_id: reportsTo,
     is_active: true,
     created_at: now,
     updated_at: now,
   });
+  if (!profileError && viewOnly) {
+    const { error: linksError } = await admin
+      .from("director_companies")
+      .insert(links.map((id) => ({ user_id: newId, company_id: id })));
+    if (linksError) {
+      await admin.from("director_companies").delete().eq("user_id", newId);
+      await admin.from("users").delete().eq("id", newId);
+      profileError = linksError;
+    }
+  }
   if (profileError) {
     console.error("[admin-create-user] profile insert failed:", profileError.message);
     const { error: undoError } = await admin.auth.admin.deleteUser(newId);

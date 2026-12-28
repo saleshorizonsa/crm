@@ -275,7 +275,7 @@ const DealCard = ({ deal, onDealUpdate, onDealClick, onMarkInvoiced, onCorrectIn
           {onMoveToFuture && (
             <button
               type="button"
-              onClick={(e) => { e.stopPropagation(); onMoveToFuture(deal); }}
+              data-edit onClick={(e) => { e.stopPropagation(); onMoveToFuture(deal); }}
               className="flex items-center gap-1 text-xs px-2 py-1 text-amber-600 bg-amber-50 hover:bg-amber-100 rounded-lg transition-colors border border-amber-200"
             >
               <Icon name="Calendar" size={11} />
@@ -333,7 +333,7 @@ const DealCard = ({ deal, onDealUpdate, onDealClick, onMarkInvoiced, onCorrectIn
 
       {/* --- Log Contact Report (standalone, any stage) --- */}
       <button
-        onClick={(e) => { e.stopPropagation(); setShowLogContact(true); }}
+        data-edit onClick={(e) => { e.stopPropagation(); setShowLogContact(true); }}
         className="mt-2 flex items-center justify-center gap-1.5 text-xs px-3 py-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors w-full border border-blue-100"
       >
         <Icon name="Phone" size={12} />
@@ -369,7 +369,7 @@ const DealCard = ({ deal, onDealUpdate, onDealClick, onMarkInvoiced, onCorrectIn
             {onCorrectInvoice && canCorrectInvoice?.(deal) && (
               <button
                 type="button"
-                onClick={(e) => { e.stopPropagation(); onCorrectInvoice(deal); }}
+                data-edit onClick={(e) => { e.stopPropagation(); onCorrectInvoice(deal); }}
                 className="flex items-center justify-center gap-1.5 text-xs px-3 py-1.5 w-full text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors"
               >
                 <Icon name="PencilLine" size={11} />
@@ -379,7 +379,7 @@ const DealCard = ({ deal, onDealUpdate, onDealClick, onMarkInvoiced, onCorrectIn
           </div>
         ) : (
           <button
-            onClick={(e) => { e.stopPropagation(); onMarkInvoiced?.(deal); }}
+            data-edit onClick={(e) => { e.stopPropagation(); onMarkInvoiced?.(deal); }}
             className="flex items-center gap-1.5 text-xs px-3 py-1.5 bg-green-600 text-white font-medium rounded-lg hover:bg-green-700 transition-colors w-full justify-center mt-2"
           >
             <Icon name="Receipt" size={12} />

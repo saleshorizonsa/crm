@@ -11,6 +11,7 @@ import {
 import ScrollToTop from "./components/ScrollToTop";
 import ErrorBoundary from "./components/ErrorBoundary";
 import NewVersionNotice from "./components/NewVersionNotice";
+import ViewOnlyNotice from "./components/ViewOnlyNotice";
 import AIAssistant from "./components/AIAssistant";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { HomeRedirect } from "./components/HomeRedirect";
@@ -97,6 +98,7 @@ const Routes = () => {
               <DateRangeProvider>
               <ScrollToTop />
               <NewVersionNotice />
+              <ViewOnlyNotice />
               <PageErrorBoundary>
               <RouterRoutes>
                 {/* Public routes */}
@@ -324,7 +326,7 @@ const Routes = () => {
                 <Route
                   path="/reassign-records"
                   element={
-                    <ProtectedRoute page="reassign-records" allowedRoles={REASSIGN_ROLES}>
+                    <ProtectedRoute page="reassign-records" allowedRoles={REASSIGN_ROLES} noViewOnly>
                       <ReassignRecords />
                     </ProtectedRoute>
                   }

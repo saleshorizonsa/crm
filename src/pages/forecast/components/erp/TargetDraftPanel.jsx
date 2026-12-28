@@ -176,7 +176,7 @@ export default function TargetDraftPanel({ companyId, me, users, divName, userNa
           {toAssignBox}
           {msg && <Note tone={msg.tone} data-testid="erpfc-draft-msg">{msg.text}</Note>}
           {isDirector ? (
-            <Btn onClick={run1} disabled={busy || !pending.length} data-testid="erpfc-draft-create">
+            <Btn data-edit onClick={run1} disabled={busy || !pending.length} data-testid="erpfc-draft-create">
               {pending.length ? L(`Give managers their ${state.year} targets (${pending.length})`, `امنح المديرين أهداف ${state.year} (${pending.length})`) : L("Every manager has his target", "لكل مدير هدفه")}
             </Btn>
           ) : (
@@ -231,7 +231,7 @@ export default function TargetDraftPanel({ companyId, me, users, divName, userNa
         )}
         {toAssignBox}
         {msg && <Note tone={msg.tone} data-testid="erpfc-draft-msg">{msg.text}</Note>}
-        <Btn onClick={run2} disabled={busy || !pending.length} data-testid="erpfc-draft-create">
+        <Btn data-edit onClick={run2} disabled={busy || !pending.length} data-testid="erpfc-draft-create">
           {pending.length ? L(`Create ${state.year} monthly targets (${pending.length})`, `إنشاء أهداف ${state.year} الشهرية (${pending.length})`) : lines.length ? L("Every month has its target", "لكل شهر هدفه") : L("Nothing to create yet", "لا شيء لإنشائه بعد")}
         </Btn>
       </div>

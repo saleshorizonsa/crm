@@ -21,7 +21,7 @@ const Settings = () => {
   const [settings, setSettings] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const erpOn = useErpEnabled(canUseErp(userProfile?.role));
+  const erpOn = useErpEnabled(canUseErp(userProfile?.role) && !userProfile?.is_read_only);
 
   useEffect(() => {
     if (user?.id) {

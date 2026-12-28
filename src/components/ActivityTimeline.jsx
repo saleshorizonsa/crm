@@ -87,7 +87,7 @@ export default function ActivityTimeline({ activities = [], loading = false, onD
                     {safeFormat(activity.created_at, 'd MMM, h:mm a')}
                   </span>
                   {onDelete && (
-                    <button onClick={() => onDelete(activity.id)} className="p-0.5 text-gray-300 hover:text-red-400 transition-colors">
+                    <button data-edit onClick={() => onDelete(activity.id)} className="p-0.5 text-gray-300 hover:text-red-400 transition-colors">
                       <Icon name="Trash2" size={12} />
                     </button>
                   )}

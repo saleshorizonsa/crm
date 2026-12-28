@@ -171,7 +171,7 @@ export default function AnalyticsTab({ accounts, role, onCreateDeal }) {
                   <td className="px-4 py-2 text-right tabular-nums">{formatCurrency(a.total_spend)}</td>
                   <td className="px-4 py-2 text-center text-red-600 font-semibold">{a.days_since_purchase}d</td>
                   <td className="px-4 py-2 text-center">
-                    <button onClick={() => onCreateDeal(a)} className="text-xs px-2.5 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-700 font-medium">
+                    <button data-edit onClick={() => onCreateDeal(a)} className="text-xs px-2.5 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-700 font-medium">
                       + Deal
                     </button>
                   </td>

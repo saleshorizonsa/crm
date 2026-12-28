@@ -2059,7 +2059,7 @@ const DealModal = ({
                 {!showFinalValue ? (
                   <button
                     type="button"
-                    onClick={() => setShowFinalValue(true)}
+                    data-edit onClick={() => setShowFinalValue(true)}
                     className="flex items-center gap-2 text-xs text-muted-foreground hover:text-blue-600 transition-colors"
                   >
                     <Icon name="Plus" size={13} />
@@ -2339,7 +2339,7 @@ const DealModal = ({
                 {(!deal?.id || canAddRemoveProducts) && (
                 <button
                   type="button"
-                  onClick={() => setShowProductPicker(p => !p)}
+                  data-edit onClick={() => setShowProductPicker(p => !p)}
                   className="flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 transition-colors"
                 >
                   <Icon name={showProductPicker ? "ChevronUp" : "Plus"} size={14} />
@@ -2468,7 +2468,7 @@ const DealModal = ({
                                   {(!deal?.id || canAddRemoveProducts) && (
                                     <button
                                       type="button"
-                                      onClick={() => handleRemoveProduct(deal ? item.id : idx)}
+                                      data-edit onClick={() => handleRemoveProduct(deal ? item.id : idx)}
                                       disabled={isLoadingProducts}
                                       className={`text-destructive hover:text-destructive/80 disabled:opacity-50 ml-1 ${deal?.id ? 'opacity-0 group-hover:opacity-100 transition-opacity' : ''}`}
                                       title={t("deals.removeProduct")}
@@ -2542,7 +2542,7 @@ const DealModal = ({
                     {!lineEditorOpen ? (
                       <button
                         type="button"
-                        onClick={() => setLineEditorOpen(true)}
+                        data-edit onClick={() => setLineEditorOpen(true)}
                         className="flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700"
                       >
                         <Icon name="Pencil" size={13} />
@@ -2700,7 +2700,7 @@ const DealModal = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={e => { e.stopPropagation(); setShowLogActivityModal(true); }}
+                    data-edit onClick={e => { e.stopPropagation(); setShowLogActivityModal(true); }}
                     className="text-xs px-2.5 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium flex items-center gap-1"
                   >
                     <Icon name="Plus" size={12} /> Log
@@ -2716,7 +2716,7 @@ const DealModal = ({
                       <p className="text-sm text-muted-foreground">No activities logged yet</p>
                       <button
                         type="button"
-                        onClick={() => setShowLogActivityModal(true)}
+                        data-edit onClick={() => setShowLogActivityModal(true)}
                         className="mt-2 text-sm text-blue-600 hover:underline"
                       >
                         Log first activity
@@ -2759,7 +2759,7 @@ const DealModal = ({
                   {showTaskSection && (
                     <button
                       type="button"
-                      onClick={e => { e.stopPropagation(); setShowAddTask(v => !v); }}
+                      data-edit onClick={e => { e.stopPropagation(); setShowAddTask(v => !v); }}
                       className="text-xs px-2.5 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium flex items-center gap-1"
                     >
                       <Icon name="Plus" size={12} /> Add Task
@@ -2808,7 +2808,7 @@ const DealModal = ({
                           Cancel
                         </button>
                         <button
-                          type="submit"
+                          data-edit type="submit"
                           disabled={!taskForm.title.trim() || savingTask}
                           className="text-xs px-4 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 font-medium"
                         >
@@ -2839,7 +2839,7 @@ const DealModal = ({
                           >
                             <button
                               type="button"
-                              onClick={() => handleToggleTaskStatus(task.id, task.status)}
+                              data-edit onClick={() => handleToggleTaskStatus(task.id, task.status)}
                               className="mt-0.5 flex-shrink-0"
                               title={isDone ? "Mark as pending" : "Mark as completed"}
                             >
@@ -2988,7 +2988,7 @@ const DealModal = ({
                 </Button>
                 <Button
                   variant="destructive"
-                  onClick={handleDeleteConfirm}
+                  data-edit onClick={handleDeleteConfirm}
                   loading={isDeleting}
                 >
                   {isDeleting ? t("deals.deleting") : t("deals.deleteDeal")}
@@ -3004,7 +3004,7 @@ const DealModal = ({
             {deal && (
               <Button
                 variant="ghost"
-                onClick={handleDeleteClick}
+                data-edit onClick={handleDeleteClick}
                 disabled={isSaving || isDeleting}
                 className="text-destructive hover:text-destructive hover:bg-destructive/10"
               >
@@ -3015,7 +3015,7 @@ const DealModal = ({
             <Button
               variant="ghost"
               type="button"
-              onClick={() => setShowMeetingModal(true)}
+              data-edit onClick={() => setShowMeetingModal(true)}
               disabled={isSaving || isDeleting}
               className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
             >
@@ -3026,7 +3026,7 @@ const DealModal = ({
               <Button
                 variant="ghost"
                 type="button"
-                onClick={async () => {
+                data-edit onClick={async () => {
                   setMoveMonth('');
                   setMoveError('');
                   // Same courtesy as the delete dialog: say what happens to
@@ -3074,7 +3074,7 @@ const DealModal = ({
             </Button>
             <Button
               variant="default"
-              onClick={handleSave}
+              data-edit onClick={handleSave}
               loading={isSaving}
               // Blocked until at least one product line is actually reconciled
               // (quantity-increase step only; see reconcileNeeded).
@@ -3199,7 +3199,7 @@ const DealModal = ({
                   Cancel
                 </button>
                 <button
-                  onClick={handleMoveToFuture}
+                  data-edit onClick={handleMoveToFuture}
                   disabled={!moveMonth || movingFuture}
                   className="flex items-center gap-2 px-5 py-2 text-sm bg-amber-500 text-white font-medium rounded-xl hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -3338,7 +3338,7 @@ const DealModal = ({
                   Go Back
                 </button>
                 <button
-                  onClick={handleConfirmEditReason}
+                  data-edit onClick={handleConfirmEditReason}
                   disabled={!editReason.trim()}
                   className="flex items-center gap-2 px-5 py-2 text-sm bg-amber-500 text-white font-medium rounded-xl hover:bg-amber-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >

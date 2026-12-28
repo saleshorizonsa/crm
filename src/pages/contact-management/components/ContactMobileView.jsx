@@ -215,7 +215,7 @@ const ContactMobileView = ({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => onQuickAction("task", contact)}
+                    data-edit onClick={() => onQuickAction("task", contact)}
                     className="flex-1 text-xs"
                   >
                     <Icon name="Plus" size={14} className="mr-1" />
@@ -224,7 +224,7 @@ const ContactMobileView = ({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => onQuickAction("deal", contact)}
+                    data-edit onClick={() => onQuickAction("deal", contact)}
                     className="flex-1 text-xs"
                   >
                     <Icon name="TrendingUp" size={14} className="mr-1" />

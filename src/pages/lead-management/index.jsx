@@ -83,21 +83,21 @@ const RowMenu = ({ lead, onView, onStatus, onConvert, onDelete }) => {
           {lead.status !== "converted" && (
             <>
               <button className="w-full text-left px-3 py-2 hover:bg-gray-50 flex items-center gap-2"
-                onClick={() => { setOpen(false); onStatus(lead.id, "contacted"); }}>
+                data-edit onClick={() => { setOpen(false); onStatus(lead.id, "contacted"); }}>
                 <Icon name="Phone" size={13} className="text-amber-500" />{t("leadsPage.markAsContacted")}
               </button>
               <button className="w-full text-left px-3 py-2 hover:bg-gray-50 flex items-center gap-2"
-                onClick={() => { setOpen(false); onStatus(lead.id, "qualified"); }}>
+                data-edit onClick={() => { setOpen(false); onStatus(lead.id, "qualified"); }}>
                 <Icon name="CheckCircle" size={13} className="text-green-500" />{t("leadsPage.markAsQualified")}
               </button>
               <div className="border-t border-gray-100 my-1" />
               <button className="w-full text-left px-3 py-2 hover:bg-emerald-50 flex items-center gap-2 text-emerald-700 font-medium"
-                onClick={() => { setOpen(false); onConvert(lead.id); }}>
+                data-edit onClick={() => { setOpen(false); onConvert(lead.id); }}>
                 <Icon name="UserCheck" size={13} />{t("leadsPage.convertToContact")}
               </button>
               <div className="border-t border-gray-100 my-1" />
               <button className="w-full text-left px-3 py-2 hover:bg-red-50 flex items-center gap-2 text-red-600"
-                onClick={() => { setOpen(false); onDelete([lead.id]); }}>
+                data-edit onClick={() => { setOpen(false); onDelete([lead.id]); }}>
                 <Icon name="Trash2" size={13} />{t("common.delete")}
               </button>
             </>
@@ -495,7 +495,7 @@ const LeadManagement = () => {
             </p>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
-            <Button variant="outline" size="sm" onClick={handleAddManually} className="gap-2">
+            <Button variant="outline" size="sm" data-edit onClick={handleAddManually} className="gap-2">
               <Icon name="Plus" size={14} />{t("leadsPage.addManually")}
             </Button>
           </div>
@@ -623,19 +623,19 @@ const LeadManagement = () => {
                   ))}
                 </select>
                 {bulkAssignTo && (
-                  <Button size="sm" variant="outline" onClick={handleBulkAssign} className="h-8 text-xs gap-1">
+                  <Button size="sm" variant="outline" data-edit onClick={handleBulkAssign} className="h-8 text-xs gap-1">
                     <Icon name="UserCheck" size={12} />{t("leadsPage.assign")}
                   </Button>
                 )}
               </div>
             )}
-            <Button size="sm" variant="outline" onClick={() => handleBulkStatus("contacted")} className="h-8 text-xs gap-1">
+            <Button size="sm" variant="outline" data-edit onClick={() => handleBulkStatus("contacted")} className="h-8 text-xs gap-1">
               <Icon name="Phone" size={12} className="text-amber-500" />{t("leadsPage.markContacted")}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => handleBulkStatus("qualified")} className="h-8 text-xs gap-1">
+            <Button size="sm" variant="outline" data-edit onClick={() => handleBulkStatus("qualified")} className="h-8 text-xs gap-1">
               <Icon name="CheckCircle" size={12} className="text-green-500" />{t("leadsPage.markQualified")}
             </Button>
-            <Button size="sm" variant="outline" onClick={handleDeleteSelected} className="h-8 text-xs gap-1 text-red-600 border-red-200 hover:bg-red-50">
+            <Button size="sm" variant="outline" data-edit onClick={handleDeleteSelected} className="h-8 text-xs gap-1 text-red-600 border-red-200 hover:bg-red-50">
               <Icon name="Trash2" size={12} />{t("common.delete")}
             </Button>
             <button
@@ -663,7 +663,7 @@ const LeadManagement = () => {
                 : t("leadsPage.noLeadsHint")}
             </p>
             {!filters.status && !filters.region && !filters.product && !filters.search && (
-              <Button onClick={handleAddManually} className="gap-2">
+              <Button data-edit onClick={handleAddManually} className="gap-2">
                 <Icon name="Plus" size={15} />{t("leadsPage.addManually")}
               </Button>
             )}

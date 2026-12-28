@@ -331,7 +331,7 @@ const TaskManagement = () => {
               </Button>
             </div>
 
-            <Button variant="primary" onClick={handleCreateTask}>
+            <Button variant="primary" data-edit onClick={handleCreateTask}>
               <Icon name="Plus" className="w-4 h-4 mr-2" />
               {t("tasks.addTask")}
             </Button>

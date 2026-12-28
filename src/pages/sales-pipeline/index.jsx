@@ -1077,7 +1077,7 @@ const SalesPipeline = () => {
             </button>
             <Button
               variant="primary"
-              onClick={handleCreateDeal}
+              data-edit onClick={handleCreateDeal}
               iconName="Plus"
               iconPosition="left"
             >

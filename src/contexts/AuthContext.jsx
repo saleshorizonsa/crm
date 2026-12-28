@@ -8,6 +8,7 @@ import { checkForecastVariance } from "../utils/forecastVarianceCheck";
 import { clearSavedRanges } from "../utils/dateRangeStorage";
 import { keepIfSame, needsProfile } from "../utils/authIdentity";
 import useIdleRefresh from "../hooks/useIdleRefresh";
+import { isViewOnlyUser, setViewOnly } from "../utils/viewOnly";
 
 const AuthContext = createContext({});
 
@@ -45,8 +46,10 @@ export const AuthProvider = ({ children }) => {
   // the sweep throws or leaves work behind, the next navigation retries instead
   // of burning the whole 6h window on a failed run. Failures are logged loudly
   // — this sweep silently no-op'd for months because its errors were swallowed.
+  //
+  // Never for a view-only user (all three sweeps below): they save.
   useEffect(() => {
-    if (!user?.id || !company?.id) return;
+    if (!user?.id || !company?.id || !userProfile || isViewOnlyUser(userProfile)) return;
     const key = `leadExpiryLastRun_${company.id}`;
     const last = Number(localStorage.getItem(key) || 0);
     if (Date.now() - last < 6 * 60 * 60 * 1000) return;
@@ -62,13 +65,13 @@ export const AuthProvider = ({ children }) => {
         console.error("🔴 checkExpiredLeads FAILED:", err);
       }
     })();
-  }, [user?.id, company?.id]);
+  }, [user?.id, company?.id, Boolean(userProfile)]);
 
   // After the 25th, flag any team member who hasn't submitted their monthly plan
   // and notify them + their manager. Managers/directors run the sweep (it covers
   // the whole company). Throttled to once per 6h per browser; fire-and-forget.
   useEffect(() => {
-    if (!user?.id || !company?.id || !userProfile?.role) return;
+    if (!user?.id || !company?.id || !userProfile?.role || isViewOnlyUser(userProfile)) return;
     if (!["manager", "supervisor", "director", "head", "admin"].includes(userProfile.role)) return;
     const key = `planDeadlineLastRun_${company.id}`;
     const last = Number(localStorage.getItem(key) || 0);
@@ -82,7 +85,7 @@ export const AuthProvider = ({ children }) => {
   // tolerance. Informational only — it writes forecast_flags and notifies
   // nobody. Same 6h browser throttle and fire-and-forget shape as above.
   useEffect(() => {
-    if (!user?.id || !company?.id || !userProfile?.role) return;
+    if (!user?.id || !company?.id || !userProfile?.role || isViewOnlyUser(userProfile)) return;
     if (!["manager", "supervisor", "director", "head", "admin"].includes(userProfile.role)) return;
     const key = `forecastVarianceLastRun_${company.id}`;
     const last = Number(localStorage.getItem(key) || 0);
@@ -222,6 +225,7 @@ export const AuthProvider = ({ children }) => {
       }
 
       profileOf.current = userId;
+      setViewOnly(profile);
       setUserProfile((prev) => keepIfSame(prev, profile));
 
       // Load company list for switcher (admin/director only — background, non-blocking)
@@ -379,6 +383,7 @@ export const AuthProvider = ({ children }) => {
         // the session it was chosen in.
         clearSavedRanges();
         profileOf.current = null;
+        setViewOnly(null);
         setUser(null);
         setUserProfile(null);
         setCompany(null);
@@ -435,6 +440,7 @@ export const AuthProvider = ({ children }) => {
 
     // Always clear local state regardless of Supabase signOut result
     profileOf.current = null;
+    setViewOnly(null);
     setUser(null);
     setUserProfile(null);
     setCompany(null);

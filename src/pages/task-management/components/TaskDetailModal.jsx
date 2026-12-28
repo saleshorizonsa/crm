@@ -428,7 +428,7 @@ const TaskDetailModal = ({
             >
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button data-edit type="submit" disabled={isSubmitting}>
               {isSubmitting ? (
                 <span className="flex items-center space-x-2">
                   <Icon name="Loader" size={16} className="animate-spin" />

@@ -54,19 +54,19 @@ const LeadCard = ({ lead, onEdit, onStatusChange, onDelete }) => {
         <div className="absolute z-10 right-0 mt-1 w-40 bg-white border border-gray-200 rounded-lg shadow-lg py-1 text-sm">
           <button
             className="w-full text-left px-3 py-2 hover:bg-gray-50 flex items-center gap-2"
-            onClick={() => { setIsActionsOpen(false); onEdit(lead); }}
+            data-edit onClick={() => { setIsActionsOpen(false); onEdit(lead); }}
           >
             <Icon name="Edit2" size={13} /> Edit
           </button>
           <button
             className="w-full text-left px-3 py-2 hover:bg-gray-50 flex items-center gap-2 text-orange-600"
-            onClick={() => { setIsActionsOpen(false); onStatusChange(lead.id, "lost"); }}
+            data-edit onClick={() => { setIsActionsOpen(false); onStatusChange(lead.id, "lost"); }}
           >
             <Icon name="XCircle" size={13} /> Mark Lost
           </button>
           <button
             className="w-full text-left px-3 py-2 hover:bg-red-50 flex items-center gap-2 text-red-600"
-            onClick={() => { setIsActionsOpen(false); onDelete(lead.id); }}
+            data-edit onClick={() => { setIsActionsOpen(false); onDelete(lead.id); }}
           >
             <Icon name="Trash2" size={13} /> Delete
           </button>
@@ -111,7 +111,7 @@ const LeadCard = ({ lead, onEdit, onStatusChange, onDelete }) => {
           variant="outline"
           size="sm"
           className="w-full text-xs"
-          onClick={() => onStatusChange(lead.id, nextStage)}
+          data-edit onClick={() => onStatusChange(lead.id, nextStage)}
         >
           <Icon name={nextStage === "converted" ? "CheckCircle" : "ArrowRight"} size={12} className="mr-1" />
           {ADVANCE_LABEL[stage]}

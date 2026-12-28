@@ -413,7 +413,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
             : <span className="text-amber-700 font-medium" data-testid="erpfc-preview">{L("Preview — not locked yet", "معاينة — غير مقفل بعد")}</span>}
         </div>
         {canRun && (
-          <Btn kind="secondary" onClick={() => navigate("/settings")} data-testid="erpfc-settings">
+          <Btn kind="secondary" data-edit onClick={() => navigate("/settings")} data-testid="erpfc-settings">
             {L("Run or lock: Settings → ERP data → Forecast", "تشغيل أو قفل: الإعدادات ← بيانات ERP ← التوقع")}
           </Btn>
         )}

@@ -386,7 +386,7 @@ export default function ContactReportModal({ deal, onClose, onSaved, nextStage =
               Cancel
             </button>
             <button
-              onClick={handleSave}
+              data-edit onClick={handleSave}
               disabled={saving}
               className="flex items-center gap-2 px-5 py-2 text-sm bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-50"
             >

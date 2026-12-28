@@ -194,7 +194,7 @@ const LostReasonModal = ({ isOpen, deal, onConfirm, onCancel }) => {
             Cancel
           </Button>
           <Button
-            onClick={handleConfirm}
+            data-edit onClick={handleConfirm}
             disabled={!selectedCode || loading}
             className="bg-red-600 hover:bg-red-700 text-white gap-2"
           >

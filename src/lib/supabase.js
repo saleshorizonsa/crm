@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { viewOnlyActive, viewOnlyRefusal, viewOnlyResponse, announceViewOnly, VIEW_ONLY_MESSAGE } from "../utils/viewOnly";
 
 const supabaseUrl = import.meta.env?.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env?.VITE_SUPABASE_ANON_KEY;
@@ -26,13 +27,25 @@ export function isSignedOutDataRequest(url, headers, path, anonKey = supabaseAno
   return auth === `Bearer ${anonKey}`;
 }
 
-const guardedFetch = (input, init = {}) => {
+const guardedFetch = async (input, init = {}) => {
   const url = typeof input === "string" ? input : input?.url;
   const headers = init.headers || (typeof input === "object" ? input?.headers : undefined);
   if (isSignedOutDataRequest(url, headers, window.location.pathname)) {
     return new Promise(() => {});
   }
-  return fetch(input, init);
+  // A view-only user: a write is answered here, with the reason, and not sent.
+  // The database refuses it as well (migrations/view_only_users.sql).
+  const refusal = viewOnlyRefusal(url, init.method || input?.method);
+  if (refusal) {
+    if (!refusal.quiet) announceViewOnly();
+    return viewOnlyResponse();
+  }
+  const response = await fetch(input, init);
+  if (viewOnlyActive() && response.status === 403) {
+    const text = await response.clone().text().catch(() => "");
+    if (text.includes(VIEW_ONLY_MESSAGE)) announceViewOnly(); // a database function that writes
+  }
+  return response;
 };
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {

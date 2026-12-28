@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { viewOnlyUserIds } from './viewOnly';
 
 // WHO A TEAM ALERT ABOUT SOMEONE REACHES — never a deactivated user.
 //
@@ -29,8 +30,9 @@ async function companyLead(companyId, aboutId, client) {
     .eq('company_id', companyId)
     .eq('is_active', true)
     .in('role', LEAD_ROLES);
+  const viewOnly = await viewOnlyUserIds(client, companyId);
   const leads = (data || [])
-    .filter((u) => u.id !== aboutId)
+    .filter((u) => u.id !== aboutId && !viewOnly.has(u.id))
     .sort((a, b) => String(a.id).localeCompare(String(b.id)));
   for (const role of LEAD_ROLES) {
     const hit = leads.find((u) => u.role === role);

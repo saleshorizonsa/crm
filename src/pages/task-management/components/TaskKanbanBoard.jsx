@@ -279,7 +279,7 @@ const TaskKanbanBoard = ({ tasks, onTaskClick, onTaskUpdate, isLoading }) => {
                           <Button
                             size="sm"
                             variant="ghost"
-                            onClick={(e) => {
+                            data-edit onClick={(e) => {
                               e.stopPropagation();
                               handleStatusChange(task, "pending");
                             }}
@@ -294,7 +294,7 @@ const TaskKanbanBoard = ({ tasks, onTaskClick, onTaskUpdate, isLoading }) => {
                             <Button
                               size="sm"
                               variant="ghost"
-                              onClick={(e) => {
+                              data-edit onClick={(e) => {
                                 e.stopPropagation();
                                 handleStatusChange(task, "in_progress");
                               }}
@@ -308,7 +308,7 @@ const TaskKanbanBoard = ({ tasks, onTaskClick, onTaskUpdate, isLoading }) => {
                             <Button
                               size="sm"
                               variant="ghost"
-                              onClick={(e) => {
+                              data-edit onClick={(e) => {
                                 e.stopPropagation();
                                 handleStatusChange(task, "completed");
                               }}

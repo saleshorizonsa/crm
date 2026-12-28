@@ -117,3 +117,8 @@ body.rtl {
     size: A4 landscape;
   }
 }
+
+/* View-only users (28 Dec 2026): controls that only change data. See utils/viewOnly.js. */
+html[data-view-only] [data-edit] {
+  display: none !important;
+}

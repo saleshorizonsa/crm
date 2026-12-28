@@ -161,7 +161,7 @@ export function SetStrategyDialog({ contactIds, current = null, currentNote = ""
         {message && <p className="text-xs text-red-600" data-testid="strategy-message">{message}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={guard.requestClose} className="px-3 py-1.5 text-sm rounded-md border border-gray-300 text-gray-700">{t("strategy.cancel")}</button>
-          <button type="button" onClick={save} disabled={busy} data-testid="strategy-save" className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white disabled:opacity-50">{t("strategy.save")}</button>
+          <button type="button" data-edit onClick={save} disabled={busy} data-testid="strategy-save" className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white disabled:opacity-50">{t("strategy.save")}</button>
         </div>
       </div>
       {guard.dialog}

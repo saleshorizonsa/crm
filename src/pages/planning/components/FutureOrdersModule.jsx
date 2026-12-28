@@ -535,7 +535,7 @@ export default function FutureOrdersModule({
                   {/* Action */}
                   {!isMoved ? (
                     <button
-                      onClick={() => moveToCurrentPlan(order)}
+                      data-edit onClick={() => moveToCurrentPlan(order)}
                       disabled={isMoving}
                       className="flex items-center gap-1.5 text-xs px-3 py-2 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-50 flex-shrink-0"
                     >
