@@ -4,7 +4,8 @@ import {
   ERP_FIELDS, PREVIEW_ROWS, CHUNK_SIZE, RULE, detectMapping, mappingToHeaders, missingRequired, parseRows, templateSheets, requiredLabel,
   summarise, loadedMonths, newMonthsOnly,
 } from "../../../../utils/erpImport";
-import { importFile, lastHeaderMap, productGroups, listBatches } from "../../../../services/erpService";
+import { sampleCodes, companyVerdict } from "../../../../utils/erpCompanyCheck";
+import { importFile, lastHeaderMap, productGroups, listBatches, companiesKnowing } from "../../../../services/erpService";
 import { Btn, Note, Section, Table, Td, SAR, monthLabel } from "./ui";
 
 /** Read a workbook from an uploaded file (Excel or CSV) into rows of cells. */
@@ -28,7 +29,38 @@ export function downloadTemplate() {
   XLSX.writeFile(wb, "ERP_invoice_lines_template.xlsx");
 }
 
-export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
+/** What the wrong-company check found; a "confirm" result asks for a tick. */
+export function CompanyCheck({ check, companyName, ticked, onTick }) {
+  if (!check) return <Note tone="info" data-testid="erp-company-checking">Checking that this is a {companyName} file…</Note>;
+  const of = `${check.known.toLocaleString()} of the ${check.checked.toLocaleString()} customers checked`;
+  if (check.level === "ok") return <Note tone="ok" data-testid="erp-company-ok">This looks like a {companyName} file: {of} are already in {companyName}.</Note>;
+  if (check.level === "wrong") {
+    return (
+      <Note tone="error" data-testid="erp-company-wrong">
+        <p className="font-medium">Stopped: this looks like a {check.other.name} file, but you are in {companyName}.</p>
+        <p className="mt-1">{check.other.known.toLocaleString()} of the {check.checked.toLocaleString()} customers checked belong to {check.other.name}, and {check.known.toLocaleString()} to {companyName}. Choose {check.other.name} at the top of the page, then upload the file there.</p>
+        <p className="mt-1 text-xs">If the file really is {companyName}'s, it may have been uploaded to {check.other.name} by mistake before: delete that batch there first.</p>
+      </Note>
+    );
+  }
+  const why = {
+    mixed: `Some of these customers belong to ${check.other?.name} (${check.other?.known} of the ${check.checked} checked).`,
+    first: `${companyName} has no ERP data yet, so the file cannot be compared with earlier uploads.`,
+    unknown: `Only ${of} are already in ${companyName}. It may be another company's file.`,
+    unchecked: "The CRM could not check whose file this is.",
+  }[check.reason];
+  return (
+    <Note tone="warn" data-testid="erp-company-confirm">
+      <p>{why}</p>
+      <label className="mt-1 flex items-center gap-2 font-medium">
+        <input type="checkbox" checked={ticked} onChange={(e) => onTick(e.target.checked)} data-testid="erp-company-tick" />
+        I have checked: this is a {companyName} file
+      </label>
+    </Note>
+  );
+}
+
+export default function ErpUpload({ companyId, companyName = "this company", onImported, onOpenBatches }) {
   const [file, setFile] = useState(null);
   const [rows, setRows] = useState(null);         // header row first
   const [map, setMap] = useState({});
@@ -77,8 +109,27 @@ export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
   const summary = useMemo(() => summarise(toImport), [toImport]);
   const skippedRange = overlap ? `${split.skipped.reduce((a, l) => (l.invoice_date < a ? l.invoice_date : a), split.skipped[0].invoice_date).slice(0, 7)} – ${split.skipped.reduce((a, l) => (l.invoice_date > a ? l.invoice_date : a), split.skipped[0].invoice_date).slice(0, 7)}` : "";
 
+  // Whose file is it? Asked again for every file and every change of the customer column.
+  const codes = useMemo(() => sampleCodes(parsed?.lines), [parsed]);
+  const codesKey = codes.join("|");
+  const [check, setCheck] = useState(null);
+  const [ticked, setTicked] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setCheck(null); setTicked(false);
+    if (!codes.length) return undefined;
+    companiesKnowing(companyId, codes)
+      .then((companies) => companyVerdict({ companyId, checked: codes.length, companies }))
+      .catch(() => ({ level: "confirm", reason: "unchecked", known: 0, checked: codes.length, other: null }))
+      .then((v) => { if (alive) setCheck({ ...v, key: codesKey }); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId, file, codesKey]);
+  const current = check?.key === codesKey ? check : null;
+  const companyOk = current?.level === "ok" || (current?.level === "confirm" && ticked);
+
   const doImport = async () => {
-    if (!toImport.length) return;
+    if (!toImport.length || !companyOk) return;
     setBusy(true); setImportError(""); setResult(null);
     try {
       const r = await importFile({
@@ -135,6 +186,7 @@ export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
 
       {parsed && (
         <>
+          {codes.length > 0 && !result && <CompanyCheck check={current} companyName={companyName} ticked={ticked} onTick={setTicked} />}
           {overlap && (
             <Note tone="info" data-testid="erp-overlap">
               <p>This file also has {split.skipped.length.toLocaleString()} line{split.skipped.length === 1 ? "" : "s"} in months already loaded ({skippedRange}).</p>
@@ -174,7 +226,7 @@ export default function ErpUpload({ companyId, onImported, onOpenBatches }) {
               </Note>
             )}
             <div className="flex items-center gap-3">
-              <Btn onClick={doImport} disabled={busy || !toImport.length} data-testid="erp-import">
+              <Btn onClick={doImport} disabled={busy || !toImport.length || !companyOk} data-testid="erp-import">
                 Import {toImport.length.toLocaleString()} line{toImport.length === 1 ? "" : "s"}
               </Btn>
               {overlap && onlyNew && !toImport.length && <span className="text-xs text-gray-600" data-testid="erp-nothing-new">Every month in this file is already loaded.</span>}
