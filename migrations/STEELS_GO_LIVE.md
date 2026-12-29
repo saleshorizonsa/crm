@@ -5,7 +5,8 @@ Every step on live needs the user's yes; merging needs "approved, merge".
 
 ## Before the evening
 1. The three Steels managers check the figures on the test CRM.
-2. Decide who takes the customers of Salem Omar Ba Bkair and Saleh AlShaqaq (not CRM users).
+2. Decided 29 Dec 2026: customers without a manager go to the area manager of their location
+   (Jeddah Salah Ridwan, Riyadh Yahya Alawi, Dammam Ibrahim Al Sharif). Done on CRM TEST for 77 customers.
 3. Merge feat/forecast-year-windows. The app reads as before while the database files are missing.
 
 ## Database, in this order (evening, after a backup)
@@ -20,7 +21,7 @@ Before: save JASCO PVC's figures (lines, net per month, forecast totals).
 After: PVC's figures must equal the saved ones. If not, use the ROLLBACK notes in each file and stop.
 
 ## Steels data
-1. Customer pairs first (824 exact names), so each uploaded line finds its customer at once.
+1. Customer pairs first (824 exact names, then the 77 area customers: 65 new, 7 linked, 5 owner set), so each uploaded line finds its customer at once.
    Check the pairs again against live: customers may have changed since 27 Dec 2026.
 2. Owners for customers without a salesman (37 on the test copy): only if the user agrees.
 3. Settings > ERP data > Upload, company JASCO Steels, files 1 to 5. Tick the company
