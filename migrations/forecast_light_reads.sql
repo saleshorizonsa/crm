@@ -8,7 +8,7 @@
 -- the saved forecast lines 1,000 at a time. Charts and lists only need month,
 -- customer and product group.
 --
--- WHAT: three read functions. No table, row, policy or existing function changes.
+-- WHAT: three read functions and one index. No row, policy or existing function changes.
 --   forecast_history_light  same rules as forecast_source_months_between
 --                           (p_mine false) and forecast_history_for_me_between
 --                           (p_mine true); per month, customer code and group.
@@ -36,46 +36,30 @@ BEGIN
   END IF;
   IF NOT v_full AND cardinality(v_scope) = 0 THEN RETURN json_build_object('c', '[]'::json, 'r', '[]'::json); END IF;
 
-  WITH who AS MATERIALIZED (   -- the customer codes the caller may see
-    SELECT x.customer_code AS code, a.contact_id, COALESCE(a.ignored, false) AS ignored, ct.owner_id
-      FROM (SELECT DISTINCT l.customer_code FROM public.erp_invoice_lines l
-             WHERE l.company_id = p_company AND NOT l.is_internal AND l.invoice_date >= p_from AND l.invoice_date < p_to) x
-      LEFT JOIN public.erp_customer_aliases a ON a.company_id = p_company AND a.erp_code = x.customer_code
-      LEFT JOIN public.contacts ct ON ct.id = a.contact_id
-     WHERE v_full OR (NOT COALESCE(a.ignored, false) AND ct.owner_id = ANY (v_scope))
-  ), names AS MATERIALIZED (   -- over the whole history: the page puts several windows together
-    SELECT l.customer_code AS code, min(l.customer_name) AS n1, max(l.customer_name) AS n2,
-           bool_or(btrim(COALESCE(l.customer_group_code, '')) <> '') AS grouped
-      FROM public.erp_invoice_lines l
-      JOIN public.erp_import_batches b ON b.id = l.batch_id AND b.company_id = p_company AND b.status <> 'rejected'
-     WHERE l.company_id = p_company AND NOT l.is_internal
-       AND l.customer_code IN (SELECT code FROM who)
-     GROUP BY 1
-  ), fine AS (   -- a code with several names or a group code: the page picks the name of its largest row
+  WITH fine AS MATERIALIZED (   -- one pass over the lines
     SELECT date_trunc('month', l.invoice_date)::date AS m, l.customer_code AS code,
            COALESCE(NULLIF(btrim(l.product_group), ''), '(none)') AS g, l.material_code AS mat, l.unit AS u,
-           max(l.customer_name) AS name, max(l.customer_group_code) AS gcode, sum(l.net_amount) AS net
+           max(l.customer_name) AS name, max(l.customer_group_code) AS gcode, sum(l.quantity) AS qty, sum(l.net_amount) AS net
       FROM public.erp_invoice_lines l
       JOIN public.erp_import_batches b ON b.id = l.batch_id AND b.company_id = p_company AND b.status <> 'rejected'
      WHERE l.company_id = p_company AND NOT l.is_internal AND l.invoice_date >= p_from AND l.invoice_date < p_to
-       AND l.customer_code IN (SELECT code FROM names WHERE grouped OR n1 IS DISTINCT FROM n2)
      GROUP BY 1, 2, 3, 4, 5
-  ), top AS (
+  ), who AS MATERIALIZED (   -- the customer codes the caller may see
+    SELECT x.code, a.contact_id, COALESCE(a.ignored, false) AS ignored, ct.owner_id
+      FROM (SELECT DISTINCT code FROM fine) x
+      LEFT JOIN public.erp_customer_aliases a ON a.company_id = p_company AND a.erp_code = x.code
+      LEFT JOIN public.contacts ct ON ct.id = a.contact_id
+     WHERE v_full OR (NOT COALESCE(a.ignored, false) AND ct.owner_id = ANY (v_scope))
+  ), top AS (   -- the page shows the name of the code's largest row
     SELECT DISTINCT ON (code) code, name, net FROM fine WHERE COALESCE(name, '') <> '' ORDER BY code, net DESC, m, g, mat, u
   ), grp AS (
     SELECT DISTINCT ON (code) code, btrim(gcode) AS gcode FROM fine WHERE btrim(COALESCE(gcode, '')) <> '' ORDER BY code, m DESC, g DESC, mat DESC, u DESC
   ), light AS (
-    SELECT date_trunc('month', l.invoice_date)::date AS m, l.customer_code AS code,
-           COALESCE(NULLIF(btrim(l.product_group), ''), '(none)') AS g, sum(l.quantity) AS qty, sum(l.net_amount) AS net
-      FROM public.erp_invoice_lines l
-      JOIN public.erp_import_batches b ON b.id = l.batch_id AND b.company_id = p_company AND b.status <> 'rejected'
-     WHERE l.company_id = p_company AND NOT l.is_internal AND l.invoice_date >= p_from AND l.invoice_date < p_to
-       AND l.customer_code IN (SELECT code FROM who)
-     GROUP BY 1, 2, 3
+    SELECT m, code, g, sum(qty) AS qty, sum(net) AS net FROM fine WHERE code IN (SELECT code FROM who) GROUP BY 1, 2, 3
   )
   SELECT json_build_object(
-    'c', (SELECT COALESCE(json_agg(json_build_array(n.code, COALESCE(t.name, n.n2), t.net, grp.gcode, w.contact_id, w.ignored, CASE WHEN p_mine THEN w.owner_id END)), '[]'::json)
-            FROM names n JOIN who w ON w.code = n.code LEFT JOIN top t ON t.code = n.code LEFT JOIN grp ON grp.code = n.code),
+    'c', (SELECT COALESCE(json_agg(json_build_array(w.code, t.name, t.net, grp.gcode, w.contact_id, w.ignored, CASE WHEN p_mine THEN w.owner_id END)), '[]'::json)
+            FROM who w LEFT JOIN top t ON t.code = w.code LEFT JOIN grp ON grp.code = w.code),
     'r', (SELECT COALESCE(json_agg(json_build_array(to_char(m, 'YYYY-MM-DD'), code, g, qty, net) ORDER BY m, code, g), '[]'::json) FROM light)
   ) INTO r;
   RETURN r;
@@ -110,6 +94,11 @@ AS $function$
     FROM public.forecast_lines f WHERE f.run_id = p_run
 $function$;
 
+-- What the month totals read, in one small index: without it a first visit read all
+-- 99 MB of lines from disk (7.6 s for JASCO Steels).
+CREATE INDEX IF NOT EXISTS erp_invoice_lines_month_net_idx ON public.erp_invoice_lines (company_id, invoice_date)
+  INCLUDE (batch_id, net_amount, is_internal);
+
 REVOKE ALL ON FUNCTION public.forecast_history_light(uuid, date, date, boolean), public.erp_company_months(uuid), public.forecast_run_lines(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.forecast_history_light(uuid, date, date, boolean), public.erp_company_months(uuid), public.forecast_run_lines(uuid) TO authenticated;
 NOTIFY pgrst, 'reload schema';
@@ -121,5 +110,6 @@ SELECT proname, prosecdef AS definer, has_function_privilege('anon', oid, 'EXECU
   FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('forecast_history_light', 'erp_company_months', 'forecast_run_lines');
 
 -- ROLLBACK (only if needed; the app then reads as before):
+-- DROP INDEX IF EXISTS public.erp_invoice_lines_month_net_idx;
 -- DROP FUNCTION IF EXISTS public.forecast_history_light(uuid, date, date, boolean), public.erp_company_months(uuid), public.forecast_run_lines(uuid);
 -- NOTIFY pgrst, 'reload schema';

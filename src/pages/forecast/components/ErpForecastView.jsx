@@ -79,10 +79,13 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const boardRef = useRef(null);
 
   const [base, setBase] = useState({ loading: true });
+  // All ERP sales per month: null until read. The page does not wait for it (29 Dec 2026).
+  const [companyActual, setCompanyActual] = useState(null);
   useEffect(() => {
     let alive = true;
     setBase({ loading: true });
     setAttrib(null);
+    setCompanyActual(null);
     (async () => {
       try {
         // Everything in parallel: runs, names, batches and the monthly actuals do not wait for each other.
@@ -90,18 +93,21 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
         const batchesP = scoped ? Promise.resolve([]) : listBatches(companyId);
         const monthsP = scoped ? Promise.resolve([]) : companyMonths(companyId)
           .then((all) => (all ? [all] : batchesP.then((batches) => Promise.all(batches.filter((b) => b.status !== "rejected").map((b) => batchMonths(b.id))))));
+        if (!scoped) {
+          monthsP.then((months) => { if (alive) setCompanyActual(actualByMonth(months)); })
+            .catch((e) => { if (alive) setBase({ loading: false, error: e.message }); });
+        }
         const namesP = Promise.all([divisionNames(companyId), companyUsers(companyId).catch(() => [])]);
         const orgP = phaseB ? orgUsers(companyId) : Promise.resolve([]);
         const attribP = scoped ? Promise.resolve(null) : attributionForPage(companyId).catch(() => null);
         attribP.then((a) => { if (alive) setAttrib(a || { meta: [], groupDivisions: new Map(), ownerDivisions: new Map() }); });
         const runs = scoped ? await runsForMe(companyId) : await listRuns(companyId);
-        const [[divisions, users], months, batches, org] = await Promise.all([namesP, monthsP, batchesP, orgP]);
+        const [[divisions, users], batches, org] = await Promise.all([namesP, batchesP, orgP]);
         if (!alive) return;
-        setBase({
+        setBase((b) => (b.error ? b : {
           loading: false, runs, batches, org, divisions,
           users: Object.fromEntries((users || []).concat(org || []).map((u) => [u.id, u.full_name || u.email])),
-          actual: scoped ? null : actualByMonth(months),
-        });
+        }));
       } catch (e) {
         if (alive) setBase({ loading: false, error: e.message });
       }
@@ -130,7 +136,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
         if (!alive) return;
         setState({
           loading: false, run, newerPreview: picked.run && picked.newerPreview && run.id === picked.run.id ? picked.newerPreview : null,
-          detail, divisions: base.divisions, users: base.users, actual: base.actual,
+          detail, divisions: base.divisions, users: base.users,
         });
       })
       .catch((e) => { if (alive) setState({ loading: false, error: e.message }); });
@@ -273,10 +279,10 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   // Actual by month: company = batch month totals (all ERP sales); a division / salesman = its ERP lines.
   const vHistMonths = useMemo(() => (vHist ? historyByMonth(vHist) : null), [vHist]);
   const actual = useMemo(() => {
-    if (view.level === "company" && !scoped) return state.actual || new Map();
+    if (view.level === "company" && !scoped) return companyActual;
     if (!vHistMonths) return null;
     return new Map([...vHistMonths.entries()].map(([k, v]) => [k, v.net]));
-  }, [view, state.actual, vHistMonths]);
+  }, [view, scoped, companyActual, vHistMonths]);
   const actualTons = useMemo(() => (vHistMonths ? new Map([...vHistMonths.entries()].map(([k, v]) => [k, v.qty])) : null), [vHistMonths]);
 
   const rows = useMemo(() => {
@@ -287,8 +293,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   }, [run, fcMonths, actual]);
   const done = useMemo(() => soFar(rows), [rows]);
   // Months loaded = the company's ERP months; a scoped user cannot read those, and the run already covers them.
-  const last12 = useMemo(() => (run && actual ? actualWindow(actual, through, 12, (m) => scoped || !!state.actual?.has(m)) : null),
-    [run, actual, through, scoped, state.actual]);
+  const last12 = useMemo(() => (run && actual ? actualWindow(actual, through, 12, (m) => scoped || !!companyActual?.has(m)) : null),
+    [run, actual, through, scoped, companyActual]);
   const levels = useMemo(() => (detail ? levelTotals(vLines, detail.backtest) : []), [detail, vLines]);
   const customers = useMemo(() => customerRows(vLines), [vLines]);
   const err = useMemo(() => (bt ? (bt.model_wape == null ? null : Number(bt.model_wape)) : (detail && view.level === "company" && !scoped ? companyError(detail.backtest) : null)), [bt, detail, view, scoped]);
@@ -345,14 +351,14 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const salesmen = levels.filter((e) => e.level === "salesman");
   const teams = view.level === "company" ? allTeams : [];
   const share = (v) => (total ? pctText(v / total, 0) : "—");
-  const histWait = (view.level !== "company" || scoped) && !actual;
+  const histWait = !actual || (!scoped && !companyActual);
   const modelTotal = vModelLines.reduce((a, l) => a + (Number(l.value) || 0), 0);
   const adjDelta = useAdjusted ? vLines.reduce((a, l) => a + (Number(l.value) || 0), 0) - modelTotal : 0;
 
   // Phase B: the cycle.
   const due = useMemo(() => (phaseB && !scoped ? lockDue(base.batches, base.runs) : { due: false }), [phaseB, scoped, base.batches, base.runs]);
   const changes = useMemo(() => (prevData ? changesSince(vLines, prevData.lines.filter((l) => inView(view, l))) : null), [prevData, vLines, view]);
-  const history = useMemo(() => (phaseB && !scoped ? lockedHistory(base.runs, base.actual || new Map(), lockedAdj) : []), [phaseB, scoped, base.runs, base.actual, lockedAdj]);
+  const history = useMemo(() => (phaseB && !scoped ? lockedHistory(base.runs, companyActual || new Map(), lockedAdj) : []), [phaseB, scoped, base.runs, companyActual, lockedAdj]);
   const owners = useMemo(() => ownerChoices(allLevels.filter((e) => e.level === "salesman" && e.id).map((e) => e.id), base.org, me, scoped),
     [allLevels, base.org, me, scoped]);
   const groupNames = useMemo(() => groupChoices((detail?.lines || []).map((l) => l.product_group || "(none)"), scoped), [detail, scoped]);
@@ -514,7 +520,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
         <div className="flex flex-wrap gap-2">
           <Btn kind="secondary" onClick={doExcel} data-testid="erpfc-export-excel">{L("Excel (this view)", "Excel (هذا العرض)")}</Btn>
           <Btn kind="secondary" onClick={doTons} data-testid="erpfc-export-tons">{L("Tons for production", "الأطنان للإنتاج")}</Btn>
-          <Btn kind="secondary" onClick={() => { setExportErr(""); setPdf(true); }} disabled={pdf || !vHist} data-testid="erpfc-export-pdf">
+          <Btn kind="secondary" onClick={() => { setExportErr(""); setPdf(true); }} disabled={pdf || !vHist || histWait} data-testid="erpfc-export-pdf">
             {pdf ? L("Making the PDF…", "جارٍ إنشاء PDF…") : L("PDF for the board", "PDF لمجلس الإدارة")}
           </Btn>
         </div>
@@ -573,7 +579,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
               {ncv && <Td right className="text-gray-600" data-testid="erpfc-month-new">{n0(x.newCustomers || 0)}</Td>}
               <Td right className="text-gray-600">{t0(x.qty)}</Td>
               <Td right className="text-gray-600">{x.lastYear == null ? "—" : n0(x.lastYear)}</Td>
-              <Td right data-testid="erpfc-actual">{x.actual == null ? <span className="text-gray-400">{L("not uploaded", "لم يُرفع")}</span> : n0(x.actual)}</Td>
+              <Td right data-testid="erpfc-actual">{x.actual == null ? <span className="text-gray-400">{histWait ? "…" : L("not uploaded", "لم يُرفع")}</span> : n0(x.actual)}</Td>
               <Td right className={x.diff == null || x.inRange == null ? "" : x.inRange ? "text-emerald-700" : "text-amber-700"}>
                 {x.diff == null ? "—" : `${x.diff >= 0 ? "+" : "−"}${n0(Math.abs(x.diff))}${x.diffPct != null ? ` (${x.diff >= 0 ? "+" : "−"}${pctText(Math.abs(x.diffPct))})` : ""}`}
               </Td>
