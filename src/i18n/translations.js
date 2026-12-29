@@ -2750,7 +2750,7 @@ export const translations = {
     market: {
       share: "JASCO share",
       shareHelp: "Our ERP sales of the last 12 months ÷ what the customer buys in a year from everyone",
-      competitors: "Competitors",
+      competitors: "Number 1 competitor",
     },
     custDivision: {
       label: "Division",
@@ -5545,7 +5545,7 @@ export const translations = {
     market: {
       share: "حصة جاسكو",
       shareHelp: "مبيعاتنا في ERP لآخر 12 شهراً ÷ ما يشتريه العميل في السنة من الجميع",
-      competitors: "المنافسون",
+      competitors: "المنافس رقم 1",
     },
     custDivision: {
       label: "القسم",

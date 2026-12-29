@@ -1094,14 +1094,14 @@ const ENTRIES = [
   }),
   E({
     id: 'fc_likely_range', pages: ['forecast'], codeRef: 'src/utils/forecastSimple.js:runSimpleForecast',
-    aliases: ['Likely range'],
-    term: T('Likely range', 'النطاق المرجّح'),
-    short: T('Where the actual figure usually lands: in 8 of the last 10 test months the error was smaller than this. Never below 0.', 'حيث يقع الرقم الفعلي عادة: في 8 من كل 10 أشهر اختبار كان الخطأ أصغر من هذا. لا يقل عن صفر.'),
+    aliases: ['Min – Max / Model', 'Likely range'],
+    term: T('Min – Max / Model', 'الأدنى – الأعلى / النموذج'),
+    short: T('Where the actual figure usually lands: in 8 of the last 10 test months the error was smaller than this. Never below 0. It is around the blind forecast (the model alone) and does not move with adjustments.', 'حيث يقع الرقم الفعلي عادة: في 8 من كل 10 أشهر اختبار كان الخطأ أصغر من هذا. لا يقل عن صفر.'),
     meaning: T('The forecast is one number; the range shows how sure it is. A wide range means the past forecasts at this level missed by a lot.', 'التوقع رقم واحد؛ والنطاق يبيّن مدى الثقة به. النطاق الواسع يعني أن التوقعات السابقة على هذا المستوى أخطأت كثيراً.'),
     calculation: T('Low and high = forecast × (1 ± the 80th-percentile absolute % error of the back-test) at the level where it is shown: company, division or salesman, applied to that level\'s own total (never a sum of smaller ranges). Low is never below 0.',
       'الأدنى والأعلى = التوقع × (1 ± الخطأ المطلق بنسبة المئين 80 في الاختبار الرجعي) على المستوى المعروض: الشركة أو القسم أو المندوب، مطبّقاً على إجمالي ذلك المستوى (لا مجموع نطاقات أصغر). الأدنى لا يقل عن صفر.'),
     source: T('The back-test saved with the run.', 'الاختبار الرجعي المحفوظ مع التشغيل.'),
-    example: T('Forecast 1.0M, 80th-percentile error 15% → likely 0.85M – 1.15M.', 'التوقع 1.0 مليون، والخطأ عند المئين 80 هو 15% ← المرجّح 0.85 – 1.15 مليون.'),
+    example: T('Forecast 1.0M, 80th-percentile error 15% → Min – Max 0.85M – 1.15M.', 'التوقع 1.0 مليون، والخطأ عند المئين 80 هو 15% ← الأدنى – الأعلى 0.85 – 1.15 مليون.'),
     related: ['fc_wape', 'fc_bias'],
   }),
   E({
