@@ -158,25 +158,27 @@ export function lightRows(pack) {
     return row;
   });
 }
-/** The light history, oldest first; null before the migration. */
+/**
+ * The light history, oldest first; null before the migration. One window at a time: three
+ * at once made each other pass the 8 s limit on a small database (29 Dec 2026). A window
+ * that still passes it is read again year by year.
+ */
 async function readLight(companyId, fromMonth, beforeMonth, mine) {
   const wins = await historyWindows(companyId, fromMonth, beforeMonth);
   if (!wins) return null;
-  const joined = joinWindows(wins);
-  const parts = new Array(joined.length);
-  let next = 0;
-  let missing = false;
-  const worker = async () => {
-    while (next < joined.length && !missing) {
-      const i = next; next += 1;
-      // eslint-disable-next-line no-await-in-loop
-      const { data, error } = await supabase.rpc('forecast_history_light', { p_company: companyId, p_from: joined[i][0], p_to: joined[i][1], p_mine: mine });
-      if (error) { if (!missingFn(error)) fail(error); missing = true; return; }
-      parts[i] = lightRows(data);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(WINDOWS_AT_ONCE, joined.length) }, worker));
-  return missing ? null : parts.flat();
+  const read = ([from, to]) => supabase.rpc('forecast_history_light', { p_company: companyId, p_from: from, p_to: to, p_mine: mine });
+  const rows = [];
+  const queue = joinWindows(wins).map((w) => [w, false]);
+  while (queue.length) {
+    const [win, single] = queue.shift();
+    // eslint-disable-next-line no-await-in-loop
+    const { data, error } = await read(win);
+    if (!error) rows.push(lightRows(data));
+    else if (missingFn(error)) return null;
+    else if (error.code === '57014' && !single) queue.unshift(...wins.filter(([x]) => x >= win[0] && x < win[1]).map((w) => [w, true]));
+    else fail(error);
+  }
+  return rows.flat();
 }
 const MONTH_ORDER = ['month', 'customer_code', 'product_group', 'material_code', 'unit'];
 
