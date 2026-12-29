@@ -27,7 +27,7 @@ export function viewSheets(v) {
       { Item: "  of which existing customers, SAR", Value: r0(t.existing) },
       { Item: "  of which new customers (estimate), SAR", Value: r0(t.newCustomers) },
     ]),
-    { Item: "Likely range, SAR", Value: t.low == null ? "" : `${r0(t.low)} – ${r0(t.high)}` },
+    { Item: "Min – Max / Model, SAR", Value: t.low == null ? "" : `${r0(t.low)} – ${r0(t.high)}` },
     { Item: "Next 12 months, tons", Value: r1(t.tons) },
     { Item: "Last 12 months actual, SAR", Value: t.last12 == null ? "" : r0(t.last12) },
     { Item: "Change vs last 12 months", Value: t.change == null ? "" : `${(t.change * 100).toFixed(1)}%` },
@@ -43,8 +43,8 @@ export function viewSheets(v) {
   const sheets = [
     { name: "Summary", data: summary },
     { name: "Months", data: (v.months || []).map((m) => ({
-      Month: m.month, "Forecast SAR": r0(m.value), ...(m.newCustomers == null ? {} : { "of which new customers SAR": r0(m.newCustomers) }),
-      "Low SAR": m.low == null ? "" : r0(m.low), "High SAR": m.high == null ? "" : r0(m.high),
+      Month: m.month, ...(m.blind == null ? { "Forecast SAR": r0(m.value) } : { "Blind forecast SAR": r0(m.blind), "Customer Adjusted forecast SAR": r0(m.adjusted) }), ...(m.newCustomers == null ? {} : { "of which new customers SAR": r0(m.newCustomers) }),
+      "Min / Model SAR": m.low == null ? "" : r0(m.low), "Max / Model SAR": m.high == null ? "" : r0(m.high),
       "Forecast tons": r1(m.qty), "Same month last year SAR": m.lastYear == null ? "" : r0(m.lastYear), "Actual SAR": m.actual == null ? "" : r0(m.actual),
     })) },
     { name: "Product groups", data: (v.groups || []).map((g) => ({
@@ -52,9 +52,9 @@ export function viewSheets(v) {
       "Last 12 months SAR": r0(g.lastValue), "Last 12 months tons": r1(g.lastQty),
     })) },
   ];
-  if ((v.divisions || []).length) sheets.push({ name: "Divisions", data: v.divisions.map((e) => ({ Division: v.names.div(e.id), "SAR": r0(e.value), Tons: r1(e.qty), Low: e.low == null ? "" : r0(e.low), High: e.high == null ? "" : r0(e.high) })) });
+  if ((v.divisions || []).length) sheets.push({ name: "Divisions", data: v.divisions.map((e) => ({ Division: v.names.div(e.id), "SAR": r0(e.value), Tons: r1(e.qty), "Min / Model": e.low == null ? "" : r0(e.low), "Max / Model": e.high == null ? "" : r0(e.high) })) });
   if ((v.teams || []).length) sheets.push({ name: "Teams", data: v.teams.map((e) => ({ Team: v.names.user(e.id), "SAR": r0(e.value), Tons: r1(e.qty) })) });
-  if ((v.salesmen || []).length) sheets.push({ name: "Salesmen", data: v.salesmen.map((e) => ({ Salesman: v.names.user(e.id), "SAR": r0(e.value), Tons: r1(e.qty), Low: e.low == null ? "" : r0(e.low), High: e.high == null ? "" : r0(e.high) })) });
+  if ((v.salesmen || []).length) sheets.push({ name: "Salesmen", data: v.salesmen.map((e) => ({ Salesman: v.names.user(e.id), "SAR": r0(e.value), Tons: r1(e.qty), "Min / Model": e.low == null ? "" : r0(e.low), "Max / Model": e.high == null ? "" : r0(e.high) })) });
   sheets.push({ name: "Customers", data: (v.customers || []).map((c) => ({
     Customer: c.name, "ERP key": c.key, Matched: c.matched ? "Yes" : "Not matched", "Product groups": c.groups.join(", "), Status: c.statusText,
     Salesman: v.names.user(c.owner_id), ...(v.teamName ? { Team: v.teamName(c) } : { Division: v.names.div(c.division_id) }), "Next 12 months SAR": r0(c.value), "Next 12 months tons": r1(c.qty),

@@ -124,6 +124,17 @@ export function applyAdjustments(lines, adjustments) {
   return [...kept, ...added];
 }
 
+/** Adjustments for the change log: newest first, with the SAR difference from the model's figure. */
+export function changeLog(adjustments) {
+  return [...(adjustments || [])]
+    .sort((a, b) => String(b.proposed_at || '').localeCompare(String(a.proposed_at || '')))
+    .map((a) => {
+      const was = a.kind === 'new' ? 0 : num(a.model_value);
+      const diff = num(a.new_value) - was;
+      return { ...a, diff, diffPct: was > 0 ? diff / was : null };
+    });
+}
+
 /** Is `boss` above `who` in the reporting line? users: [{ id, supervisor_id }]. */
 export function isAbove(boss, who, users) {
   const sup = new Map((users || []).map((u) => [u.id, u.supervisor_id || null]));
