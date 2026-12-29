@@ -16,7 +16,7 @@ export default function ChangeLog({ adjustments, view, inView, userName, L }) {
   if (!rows.length) return null;
   const STATUS = { pending: L("Waiting", "بانتظار"), approved: L("Approved", "معتمد"), rejected: L("Rejected", "مرفوض") };
   const count = (s) => rows.filter((a) => a.status === s).length;
-  const signed = (v) => `${v >= 0 ? "+" : "−"}${SAR(Math.abs(v), 0)}`;
+  const signed = (v) => (Math.abs(v) < 0.5 ? "0" : `${v >= 0 ? "+" : "−"}${SAR(Math.abs(v), 0)}`);
   return (
     <Section title={L("Change log", "سجل التغييرات")} data-testid="erpfc-log"
       sub={L(`Adjustments to this forecast, newest first: ${count("approved")} approved, ${count("pending")} waiting, ${count("rejected")} rejected. Only approved ones count in the customer adjusted forecast.`,
@@ -31,7 +31,7 @@ export default function ChangeLog({ adjustments, view, inView, userName, L }) {
             <Td>{a.product_group}</Td>
             <Td right className="text-gray-600">{a.kind === "new" ? "—" : SAR(a.model_value, 0)}</Td>
             <Td right className="font-medium">{SAR(a.new_value, 0)}</Td>
-            <Td right className={a.diff >= 0 ? "text-emerald-700" : "text-rose-700"}>{signed(a.diff)}{a.diffPct == null ? "" : ` (${a.diff >= 0 ? "+" : "−"}${pctText(Math.abs(a.diffPct), 0)})`}</Td>
+            <Td right className={Math.abs(a.diff) < 0.5 ? "text-gray-500" : a.diff > 0 ? "text-emerald-700" : "text-rose-700"}>{signed(a.diff)}{a.diffPct == null ? "" : ` (${a.diff >= 0 ? "+" : "−"}${pctText(Math.abs(a.diffPct), 0)})`}</Td>
             <Td className="text-xs text-gray-700 max-w-[18rem]">{a.reason}</Td>
             <Td className="text-xs">{userName(a.proposed_by)}</Td>
             <Td>

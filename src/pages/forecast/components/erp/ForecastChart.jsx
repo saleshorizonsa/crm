@@ -130,12 +130,15 @@ export default function ForecastChart({ points: all, L, width, height = 280, uni
   useEffect(() => {
     if (!big) return undefined;
     const esc = (e) => { if (e.key === "Escape") setBig(false); };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
+    const scroll = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden"; // the page behind does not scroll
+    window.addEventListener("keydown", esc, true);
+    return () => { window.removeEventListener("keydown", esc, true); document.documentElement.style.overflow = scroll; };
   }, [big]);
   const raw = useMemo(() => (width ? all || [] : fromYear(all, from, to)), [all, from, to, width]);
   const avg = useMemo(() => withFlatAverages(raw || [], width ? "year" : period), [raw, period, width]);
   const points = avg.points;
+  const hasForecast = points.some((p) => !p.hist);
   const body = (
     <ComposedChart data={points} width={width} height={width ? height : undefined} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
       <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
@@ -148,9 +151,9 @@ export default function ForecastChart({ points: all, L, width, height = 280, uni
       <Legend wrapperStyle={{ fontSize: 12 }} />
       {points.some((p) => p.range) && <Area type="monotone" dataKey="range" name={L("Min – Max / Model", "الأدنى – الأعلى / النموذج")} stroke="none" fill="#93c5fd" fillOpacity={0.35} isAnimationActive={!width} connectNulls={false} />}
       <Line type="monotone" dataKey="actual" name={L(`Actual, ${unit}`, `الفعلي، ${unit === "SAR" ? "ريال" : "طن"}`)} stroke="#0f172a" strokeWidth={2} dot={false} isAnimationActive={!width} connectNulls={false} />
-      <Line type="monotone" dataKey="forecast" name={forecastName ? `${forecastName}, ${unit === "SAR" ? L("SAR", "ريال") : L("tons", "طن")}` : L(`Forecast, ${unit}`, `التوقع، ${unit === "SAR" ? "ريال" : "طن"}`)} stroke="#2563eb" strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={!width} connectNulls={false} />
+      {hasForecast && <Line type="monotone" dataKey="forecast" name={forecastName ? `${forecastName}, ${unit === "SAR" ? L("SAR", "ريال") : L("tons", "طن")}` : L(`Forecast, ${unit}`, `التوقع، ${unit === "SAR" ? "ريال" : "طن"}`)} stroke="#2563eb" strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={!width} connectNulls={false} />}
       {points.some((p) => p.blind != null) && <Line type="monotone" dataKey="blind" name={L("Blind forecast", "التوقع الآلي")} stroke="#64748b" strokeWidth={1.5} strokeDasharray="2 3" dot={false} isAnimationActive={!width} connectNulls={false} />}
-      {averageLines(L, !width, avg.mode)}
+      {averageLines(L, !width, avg.mode).filter((x) => hasForecast || x.key !== "avgForecast")}
     </ComposedChart>
   );
   if (width) return <div data-testid={testid}>{body}</div>;
@@ -170,7 +173,7 @@ export default function ForecastChart({ points: all, L, width, height = 280, uni
           <div className="fixed inset-0 z-[800] bg-white p-4 flex flex-col gap-2" role="dialog" aria-modal="true" aria-label={title} data-testid={`${testid}-big`} dir={L("ltr", "rtl")}>
             <div className="flex items-center">
               <h3 className="text-base font-semibold text-gray-900">{title}</h3>
-              <button type="button" className={button} onClick={() => setBig(false)} data-testid={`${testid}-close`}>{L("Close", "إغلاق")}</button>
+              <button type="button" autoFocus className={button} onClick={() => setBig(false)} data-testid={`${testid}-close`}>{L("Close", "إغلاق")}</button>
             </div>
             {controls}
             <div className="flex-1 min-h-0" data-testid={testid}><ResponsiveContainer>{body}</ResponsiveContainer></div>
