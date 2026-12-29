@@ -62,7 +62,7 @@ export default function ErpDataSettings() {
         <Note tone="warn">Choose a company in the header first.</Note>
       ) : (
         <div key={company.id}>
-          {view === "upload" && <ErpUpload companyId={company.id} onImported={() => { bump(); }} onOpenBatches={() => setView("batches")} />}
+          {view === "upload" && <ErpUpload companyId={company.id} companyName={company.name} onImported={() => { bump(); }} onOpenBatches={() => setView("batches")} />}
           {view === "batches" && <ErpBatches companyId={company.id} refresh={refresh} onChanged={bump} />}
           {view === "match" && <ErpMatch companyId={company.id} userId={user?.id} refresh={refresh} />}
           {view === "supply" && <ErpSupplyFlags companyId={company.id} />}
