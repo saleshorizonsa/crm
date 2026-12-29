@@ -67,7 +67,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const [chartUnit, setChartUnit] = useState("value");
   const [openKey, setOpenKey] = useState(null);
   // Customer charts show 60 months (22 Dec 2026, was 36): the 36 months before the page's 24 are read once, when a customer is first opened.
-  const [older, setOlder] = useState({ runId: null, loading: false, rows: null });
+  const [older, setOlder] = useState({ runId: null, loading: false, rows: null, failed: false });
   const [lostChanged, setLostChanged] = useState(new Map());
   const [pdf, setPdf] = useState(false);
   const [which, setWhich] = useState("official");
@@ -227,7 +227,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
     setOlder({ runId: run.id, loading: true, rows: null });
     (scoped ? historyForMe : historyForPage)(companyId, "2000-01-01", `${addMonths(last, -23)}-01`)
       .then((rows) => setOlder((o) => (o.runId === run.id ? { runId: run.id, loading: false, rows } : o)))
-      .catch(() => setOlder((o) => (o.runId === run.id ? { runId: run.id, loading: false, rows: null } : o)));
+      .catch(() => setOlder((o) => (o.runId === run.id ? { runId: run.id, loading: false, rows: null, failed: true } : o)));
   }, [state.run, hist.rows, older.runId, scoped, companyId]);
   const histRowsLong = useMemo(() => (older.rows && hist.rows && attribute && older.runId === state.run?.id
     ? historyRows([...older.rows, ...hist.rows], attribute) : null), [older, hist.rows, attribute, state.run]);
@@ -526,6 +526,12 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
         </div>
       </div>
       {exportErr && <Note tone="error" data-testid="erpfc-export-error">{exportErr}</Note>}
+      {older.failed && (
+        <Note tone="warn" data-testid="erpfc-older-error">
+          {L("The older years could not be read, so some charts start later than they should.", "تعذّرت قراءة السنوات الأقدم، لذا تبدأ بعض الرسوم متأخرة.")}{" "}
+          <Btn kind="link" onClick={() => setOlder({ runId: null, loading: false, rows: null, failed: false })} data-testid="erpfc-older-retry">{L("Try again", "حاول مرة أخرى")}</Btn>
+        </Note>
+      )}
       {hist.error && <Note tone="warn" data-testid="erpfc-hist-error">{L(`ERP history could not be read: ${hist.error}`, `تعذّرت قراءة سجل ERP: ${hist.error}`)}</Note>}
 
       {/* Tiles */}

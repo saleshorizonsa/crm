@@ -124,6 +124,9 @@ export async function importFile({ companyId, fileName, lines, headerMap, onProg
     await supabase.from('erp_import_batches').delete().eq('id', batch.id);
     return { batch: null, inserted: 0, duplicates: lines.length };
   }
+  // The file's monthly totals, for the Forecast page. If this fails (or the database has no such
+  // function yet) nothing is wrong: the page then adds up the lines itself.
+  await supabase.rpc('erp_build_month_totals', { p_batch: finished.id }).then(() => {}, () => {});
   return { batch: finished, inserted, duplicates: lines.length - inserted };
 }
 export async function deleteBatch(id) {
@@ -158,7 +161,9 @@ export function batchMonths(id) {
  * in the shape of batchMonths(); null before the migration.
  */
 export async function companyMonths(companyId) {
-  const { data, error } = await supabase.rpc('erp_company_months', { p_company: companyId });
+  const ask = () => supabase.rpc('erp_company_months', { p_company: companyId });
+  let { data, error } = await ask();
+  if (error?.code === '57014') ({ data, error } = await ask()); // too slow once: the second try finds the data in memory
   if (error) {
     if (error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message || '')) return null;
     fail(error);
