@@ -10,7 +10,7 @@ import {
   next12Months, applyAdjustments, changesSince, previousLocked, lockDue, lockedHistory,
 } from "../../../utils/forecastAdjust";
 import { groupChoices, ownerChoices } from "../../../utils/forecastNewCustomers";
-import { listBatches, batchMonths, companyUsers } from "../../../services/erpService";
+import { listBatches, batchMonths, companyMonths, companyUsers } from "../../../services/erpService";
 import {
   pickRun, actualByMonth, actualWindow, historyBack, monthRows, soFar, customerRows, companyError, addMonths,
   parseView, viewKey, inView, backtestFor, forecastByMonth, rangeWith, historyRows, historyByMonth,
@@ -88,7 +88,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
         // Everything in parallel: runs, names, batches and the monthly actuals do not wait for each other.
         // A scoped user (Phase B) reads no batch, no company total and no customer meta.
         const batchesP = scoped ? Promise.resolve([]) : listBatches(companyId);
-        const monthsP = batchesP.then((batches) => Promise.all(batches.filter((b) => b.status !== "rejected").map((b) => batchMonths(b.id))));
+        const monthsP = scoped ? Promise.resolve([]) : companyMonths(companyId)
+          .then((all) => (all ? [all] : batchesP.then((batches) => Promise.all(batches.filter((b) => b.status !== "rejected").map((b) => batchMonths(b.id))))));
         const namesP = Promise.all([divisionNames(companyId), companyUsers(companyId).catch(() => [])]);
         const orgP = phaseB ? orgUsers(companyId) : Promise.resolve([]);
         const attribP = scoped ? Promise.resolve(null) : attributionForPage(companyId).catch(() => null);

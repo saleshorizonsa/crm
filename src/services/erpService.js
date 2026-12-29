@@ -153,6 +153,18 @@ export function batchMonths(id) {
   monthsRunning.set(id, p);
   return p;
 }
+/**
+ * Net sales per month of all batches not rejected (migrations/forecast_light_reads.sql),
+ * in the shape of batchMonths(); null before the migration.
+ */
+export async function companyMonths(companyId) {
+  const { data, error } = await supabase.rpc('erp_company_months', { p_company: companyId });
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message || '')) return null;
+    fail(error);
+  }
+  return (data || []).map((r) => ({ month: String(r.month).slice(0, 7), export_net: Number(r.export_net) || 0 }));
+}
 async function readBatchMonths(id) {
   const { data, error } = await supabase.rpc('erp_batch_months', { p_batch: id });
   if (error) fail(error);

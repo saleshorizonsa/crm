@@ -253,7 +253,8 @@ export function historyRows(rows, attribute) {
     if (r.contact_id && !r.ignored) e.contact_id = r.contact_id;
     if (r.owner_id && !e.owner_hint) e.owner_hint = r.owner_id; // forecast_history_for_me (Phase B) gives the owner
     const n = nameNet.get(key) || { name: null, net: -Infinity };
-    if (r.customer_name && num(r.net_amount) > n.net) nameNet.set(key, { name: r.customer_name, net: num(r.net_amount) });
+    const by = num(r.name_net ?? r.net_amount); // name_net: the light history (one name per code)
+    if (r.customer_name && by > n.net) nameNet.set(key, { name: r.customer_name, net: by });
   });
   return [...out.values()].map((e) => {
     const { owner_hint: hint, ...rest } = e;
