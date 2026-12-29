@@ -1,0 +1,41 @@
+# JASCO Steels ERP data on the live CRM: the steps
+
+Written 29 Dec 2026, after the rehearsal on CRM TEST. Nothing here has been done on live.
+Every step on live needs the user's yes; merging needs "approved, merge".
+
+## Before the evening
+1. The three Steels managers check the figures on the test CRM.
+2. Decide who takes the customers of Salem Omar Ba Bkair and Saleh AlShaqaq (not CRM users).
+3. Merge feat/forecast-year-windows. The app reads as before while the database files are missing.
+
+## Database, in this order (evening, after a backup)
+Before: save JASCO PVC's figures (lines, net per month, forecast totals).
+1. forecast_source_windows.sql
+2. erp_finish_batch_fast.sql
+3. forecast_source_pack.sql
+4. forecast_light_reads.sql
+5. erp_month_totals.sql, then erp_build_month_totals() once for each of the 3 PVC files
+6. erp_reconcile_fast.sql
+
+After: PVC's figures must equal the saved ones. If not, use the ROLLBACK notes in each file and stop.
+
+## Steels data
+1. Customer pairs first (824 exact names), so each uploaded line finds its customer at once.
+   Check the pairs again against live: customers may have changed since 27 Dec 2026.
+2. Owners for customers without a salesman (37 on the test copy): only if the user agrees.
+3. Settings > ERP data > Upload, company JASCO Steels, files 1 to 5. Tick the company
+   confirmation on the first file (the CRM knows no Steels codes yet).
+4. Check: 207,071 lines, SAR 4,379,898,257.94, 5 files.
+5. Reconcile each file, then run the forecast. Lock only when the managers agree.
+6. Check JASCO PVC once more.
+
+## Rehearsal on CRM TEST (largest file, 46,402 lines, rolled back)
+| Step | Time |
+| --- | --- |
+| 500 lines | 0.8 s on average, 0.9 s at most (93 of them for this file) |
+| Total the file | 0.1 s |
+| Monthly totals | 1.0 s |
+| Reconcile | 0.1 s (8.0 s before erp_reconcile_fast, over the limit) |
+
+Not rehearsed: choosing the real file on the upload screen of this version.
+To undo Steels on live: delete its files while they are pending. A reconciled file cannot be deleted in the app.
