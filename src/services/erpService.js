@@ -154,6 +154,23 @@ export const customerCodes = (companyId) => all(() => supabase.rpc('erp_customer
 export const erpSalesmen = (companyId) => all(() => supabase.rpc('erp_salesmen', { p_company: companyId }));
 export const lastPurchases = (companyId) => all(() => supabase.rpc('erp_customer_last_purchase', { p_company: companyId }));
 
+/**
+ * Whose customers are these codes? For the selected company and every other
+ * company with ERP data this user may read: how many of the codes it knows.
+ * (A manager or head reads only their own company.)
+ */
+export async function companiesKnowing(companyId, codes) {
+  const batches = await all(() => supabase.from('erp_import_batches').select('id, company_id, company:companies(name)').neq('status', 'rejected').order('id'));
+  const names = new Map(batches.map((b) => [b.company_id, b.company?.name || 'another company']));
+  const ids = [...new Set([companyId, ...names.keys()])];
+  return Promise.all(ids.map(async (id) => {
+    if (!names.has(id) || !codes.length) return { id, name: names.get(id) || null, hasData: names.has(id), known: 0 };
+    const { data, error } = await supabase.rpc('erp_customer_codes', { p_company: id }).select('customer_code').in('customer_code', codes);
+    if (error) fail(error);
+    return { id, name: names.get(id), hasData: true, known: new Set((data || []).map((r) => r.customer_code)).size };
+  }));
+}
+
 /** The company's users (for salesman pairs and for resolving a customer's company through its owner). */
 export const companyUsers = (companyId) => all(() => supabase.from('users')
   .select('id, full_name, email, role, company_id, is_active').eq('company_id', companyId).order('full_name'));
