@@ -46,13 +46,17 @@ export function Section({ title, sub, right, children, ...p }) {
 }
 
 /** A table that scrolls sideways inside its own box on a narrow screen. */
-/** wrap: long headings go over two lines, for a table with many columns. */
-export function Table({ head, children, testid, wrap = false }) {
+/**
+ * wrap: long headings go over two lines, for a table with many columns.
+ * groups: a row above the headings, [{ label, span, className }], its spans adding up to the columns.
+ */
+export function Table({ head, children, testid, wrap = false, groups = null }) {
   return (
     <div className="overflow-x-auto border border-gray-200 rounded-md" data-testid={testid}>
       <table className="min-w-full text-sm">
         <thead className="bg-gray-50 text-gray-600">
-          <tr>{head.map((h, i) => <th key={i} className={`px-3 py-2 font-medium ${wrap ? "align-bottom" : "whitespace-nowrap"} ${h.right ? "text-right" : "text-left"}`}>{h.label ?? h}</th>)}</tr>
+          {groups && <tr>{groups.map((g, i) => <th key={i} colSpan={g.span} className={`px-3 pt-2 pb-1 text-center font-semibold ${g.className || ""}`}>{g.label}</th>)}</tr>}
+          <tr>{head.map((h, i) => <th key={i} className={`px-3 py-2 font-medium ${wrap ? "align-bottom" : "whitespace-nowrap"} ${h.right ? "text-right" : "text-left"} ${h.className || ""}`}>{h.label ?? h}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-gray-100">{children}</tbody>
       </table>

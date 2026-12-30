@@ -28,6 +28,10 @@ import CyclePanel from "./erp/CyclePanel";
 import TargetDraftPanel from "./erp/TargetDraftPanel";
 import { viewOnlyActive } from "utils/viewOnly";
 
+// The two forecasts' blocks in the month table.
+const BLIND_BG = "bg-slate-100/70";
+const ADJUSTED_BG = "bg-blue-50/80";
+
 /**
  * FORECAST PAGE → ERP FORECAST (20 Dec 2026; Phase A 21 Dec 2026). The company's
  * official forecast: the ERP forecast run made in Settings → ERP data → Forecast,
@@ -623,18 +627,24 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
             {n0(Math.abs(done.diff))}{done.diffPct != null ? ` (${pctText(Math.abs(done.diffPct))})` : ""}.
           </Note>
         )}
-        <Table wrap testid="erpfc-months" head={[L("Month", "الشهر"), { label: blindName, right: true },
-          { label: L("Min – Max / Model", "الأدنى – الأعلى / النموذج"), right: true }, ...(phaseB ? [{ label: adjustedName, right: true }] : []), ...(ncv ? [{ label: L("of which new customers", "منها عملاء جدد"), right: true }] : []), { label: `${blindName}${L(", tons", "، طن")}`, right: true }, ...(phaseB ? [{ label: `${adjustedName}${L(", tons", "، طن")}`, right: true }] : []), { label: L("Same month last year", "نفس الشهر العام الماضي"), right: true },
-          { label: L("Actual", "الفعلي"), right: true }, { label: useAdjusted ? L("Actual vs adjusted", "الفعلي مقابل المعدّل") : L("Actual vs blind", "الفعلي مقابل الآلي"), right: true }]}>
+        <Table wrap testid="erpfc-months"
+          groups={[{ label: "", span: 1 }, { label: blindName, span: 3, className: BLIND_BG }, ...(phaseB ? [{ label: adjustedName, span: 2, className: ADJUSTED_BG }] : []), { label: "", span: ncv ? 4 : 3 }]}
+          head={[L("Month", "الشهر"),
+            { label: L("SAR", "ريال"), right: true, className: BLIND_BG }, { label: L("Tons", "طن"), right: true, className: BLIND_BG },
+            { label: L("Min – Max / Model", "الأدنى – الأعلى / النموذج"), right: true, className: BLIND_BG },
+            ...(phaseB ? [{ label: L("SAR", "ريال"), right: true, className: ADJUSTED_BG }, { label: L("Tons", "طن"), right: true, className: ADJUSTED_BG }] : []),
+            ...(ncv ? [{ label: L("of which new customers", "منها عملاء جدد"), right: true }] : []),
+            { label: L("Same month last year", "نفس الشهر العام الماضي"), right: true }, { label: L("Actual", "الفعلي"), right: true },
+            { label: useAdjusted ? L("Actual vs adjusted", "الفعلي مقابل المعدّل") : L("Actual vs blind", "الفعلي مقابل الآلي"), right: true }]}>
           {rows.map((x) => (
             <tr key={x.month} data-testid="erpfc-month-row">
               <Td className="whitespace-nowrap">{monthLabel(x.month)}</Td>
-              <Td right data-testid="erpfc-month-blind">{n0(x.blind)}</Td>
-              <Td right className="text-gray-500">{x.low == null ? "—" : `${n0(x.low)} – ${n0(x.high)}`}</Td>
-              {phaseB && <Td right className="font-medium" data-testid="erpfc-month-adjusted">{n0(x.adjusted)}</Td>}
+              <Td right className={`font-medium ${BLIND_BG}`} data-testid="erpfc-month-blind">{n0(x.blind)}</Td>
+              <Td right className={BLIND_BG} data-testid="erpfc-month-blind-tons">{t0(x.blindQty)}</Td>
+              <Td right className={`text-gray-500 ${BLIND_BG}`}>{x.low == null ? "—" : `${n0(x.low)} – ${n0(x.high)}`}</Td>
+              {phaseB && <Td right className={`font-medium ${ADJUSTED_BG}`} data-testid="erpfc-month-adjusted">{n0(x.adjusted)}</Td>}
+              {phaseB && <Td right className={ADJUSTED_BG} data-testid="erpfc-month-adjusted-tons">{t0(x.adjustedQty)}</Td>}
               {ncv && <Td right className="text-gray-600" data-testid="erpfc-month-new">{n0(x.newCustomers || 0)}</Td>}
-              <Td right className="text-gray-600" data-testid="erpfc-month-blind-tons">{t0(x.blindQty)}</Td>
-              {phaseB && <Td right className="text-gray-600" data-testid="erpfc-month-adjusted-tons">{t0(x.adjustedQty)}</Td>}
               <Td right className="text-gray-600">{x.lastYear == null ? "—" : n0(x.lastYear)}</Td>
               <Td right data-testid="erpfc-actual">{x.actual == null ? <span className="text-gray-400">{histWait ? "…" : L("not uploaded", "لم يُرفع")}</span> : n0(x.actual)}</Td>
               <Td right className={x.diff == null || x.inRange == null ? "" : x.inRange ? "text-emerald-700" : "text-amber-700"}>
@@ -644,12 +654,12 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
           ))}
           <tr className="bg-gray-50 font-semibold" data-testid="erpfc-month-total">
             <Td>{L("Total", "الإجمالي")}</Td>
-            <Td right data-testid="erpfc-total-blind">{n0(blindTotal)}</Td>
-            <Td right className="text-gray-500 font-normal">{low == null ? "—" : `${n0(low)} – ${n0(high)}`}</Td>
-            {phaseB && <Td right data-testid="erpfc-total-adjusted">{n0(adjustedTotal)}</Td>}
+            <Td right className={BLIND_BG} data-testid="erpfc-total-blind">{n0(blindTotal)}</Td>
+            <Td right className={BLIND_BG} data-testid="erpfc-total-blind-tons">{t0(rows.reduce((a, x) => a + (x.blindQty || 0), 0))}</Td>
+            <Td right className={`text-gray-500 font-normal ${BLIND_BG}`}>{low == null ? "—" : `${n0(low)} – ${n0(high)}`}</Td>
+            {phaseB && <Td right className={ADJUSTED_BG} data-testid="erpfc-total-adjusted">{n0(adjustedTotal)}</Td>}
+            {phaseB && <Td right className={ADJUSTED_BG} data-testid="erpfc-total-adjusted-tons">{t0(rows.reduce((a, x) => a + (x.adjustedQty || 0), 0))}</Td>}
             {ncv && <Td right className="font-normal" data-testid="erpfc-month-new-total">{n0(ncv.value)}</Td>}
-            <Td right className="font-normal" data-testid="erpfc-total-blind-tons">{t0(rows.reduce((a, x) => a + (x.blindQty || 0), 0))}</Td>
-            {phaseB && <Td right className="font-normal" data-testid="erpfc-total-adjusted-tons">{t0(rows.reduce((a, x) => a + (x.adjustedQty || 0), 0))}</Td>}
             <Td right className="font-normal">{n0(rows.reduce((a, x) => a + (x.lastYear || 0), 0))}</Td>
             <Td right>{done ? n0(done.actual) : "—"}</Td>
             <Td right>{done ? `${done.diff >= 0 ? "+" : "−"}${n0(Math.abs(done.diff))}` : "—"}</Td>
