@@ -54,10 +54,11 @@ export function viewSheets(v) {
   ];
   if ((v.divisions || []).length) sheets.push({ name: "Divisions", data: v.divisions.map((e) => ({ Division: v.names.div(e.id), "SAR": r0(e.value), Tons: r1(e.qty), "Min / Model": e.low == null ? "" : r0(e.low), "Max / Model": e.high == null ? "" : r0(e.high) })) });
   if ((v.teams || []).length) sheets.push({ name: "Teams", data: v.teams.map((e) => ({ Team: v.names.user(e.id), "SAR": r0(e.value), Tons: r1(e.qty) })) });
+  if ((v.regions || []).length) sheets.push({ name: "Regions", data: v.regions.map((e) => ({ Region: e.name, "SAR": r0(e.value), Tons: r1(e.qty) })) });
   if ((v.salesmen || []).length) sheets.push({ name: "Salesmen", data: v.salesmen.map((e) => ({ Salesman: v.names.user(e.id), "SAR": r0(e.value), Tons: r1(e.qty), "Min / Model": e.low == null ? "" : r0(e.low), "Max / Model": e.high == null ? "" : r0(e.high) })) });
   sheets.push({ name: "Customers", data: (v.customers || []).map((c) => ({
     Customer: c.name, "ERP key": c.key, Matched: c.matched ? "Yes" : "Not matched", "Product groups": c.groups.join(", "), Status: c.statusText,
-    Salesman: v.names.user(c.owner_id), ...(v.teamName ? { Team: v.teamName(c) } : { Division: v.names.div(c.division_id) }), "Next 12 months SAR": r0(c.value), "Next 12 months tons": r1(c.qty),
+    Salesman: v.names.user(c.owner_id), ...(v.teamName ? { Team: v.teamName(c) } : { Division: v.names.div(c.division_id) }), ...(v.regionName ? { Region: v.regionName(c) } : {}), "Next 12 months SAR": r0(c.value), "Next 12 months tons": r1(c.qty),
   })) });
   if (v.accuracy) {
     sheets.push({ name: "Accuracy months", data: v.accuracy.months.map((m) => ({ Month: m.month, "Actual SAR": r0(m.actual), "Model SAR": r0(m.model), "Same month last year SAR": r0(m.bench) })) });

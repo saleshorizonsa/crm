@@ -147,13 +147,14 @@ export function companyError(backtest) {
  * The page's view: the whole company, one division, one manager's team or one salesman.
  * { level: 'company' } | { level: 'division', id } | { level: 'team', id } | { level: 'salesman', id }; id null = Unassigned.
  * Encoded in the selector as "company", "division:<id|none>", "team:<id|none>", "salesman:<id|none>".
- * A team view also needs teamOf (teamsOf below), added by the page.
+ * A team view also needs teamOf (teamsOf below), added by the page. A region view (30 Dec 2026),
+ * "region:<id|none>", needs regionOf (utils/erpRegions:regionsOf): customer key → region.
  */
 export function parseView(v) {
   const s = String(v || 'company');
   if (s === 'company') return { level: 'company', id: null };
   const [level, raw] = s.split(':');
-  if (level !== 'division' && level !== 'team' && level !== 'salesman') return { level: 'company', id: null };
+  if (level !== 'division' && level !== 'team' && level !== 'region' && level !== 'salesman') return { level: 'company', id: null };
   return { level, id: !raw || raw === 'none' ? null : raw };
 }
 export const viewKey = (view) => (view.level === 'company' ? 'company' : `${view.level}:${view.id || 'none'}`);
@@ -162,7 +163,8 @@ export const viewKey = (view) => (view.level === 'company' ? 'company' : `${view
 export function inView(view, row) {
   if (!view || view.level === 'company') return true;
   const id = view.level === 'division' ? row.division_id
-    : view.level === 'team' ? view.teamOf?.get(row.owner_id) : row.owner_id;
+    : view.level === 'team' ? view.teamOf?.get(row.owner_id)
+    : view.level === 'region' ? view.regionOf?.get(row.customer_key) : row.owner_id;
   return (id || null) === (view.id || null);
 }
 
@@ -188,10 +190,13 @@ export function teamsOf(users) {
  * Forecast by team: [{ id, value, qty }], largest first; Unassigned last. Empty when the
  * forecast sits under fewer than two managers (nothing to split). SAR of existing customers.
  */
-export function teamTotals(lines, teamOf) {
+export const teamTotals = (lines, teamOf) => totalsBy(lines, (l) => teamOf?.get(l.owner_id));
+/** Forecast by region, in the same shape; empty when the company has no region view. */
+export const regionTotals = (lines, regionOf) => (regionOf ? totalsBy(lines, (l) => regionOf.get(l.customer_key)) : []);
+function totalsBy(lines, idOf) {
   const m = new Map();
   (lines || []).forEach((l) => {
-    const id = teamOf?.get(l.owner_id) || null;
+    const id = idOf(l) || null;
     const e = m.get(id) || { id, value: 0, qty: 0 };
     e.value += num(l.value); e.qty += num(l.qty); m.set(id, e);
   });
@@ -483,7 +488,7 @@ export function tonsByGroupMonth(lines) {
  * → { months: [{ month, estimate, named, value, low, high }], estimate, named, value, low, high }
  */
 export function newCustomersFor(nc, view, lines, scoped = false) {
-  if (!nc || !Array.isArray(nc.next12) || scoped || !view || view.level === 'salesman' || view.level === 'team') return null;
+  if (!nc || !Array.isArray(nc.next12) || scoped || !view || ['salesman', 'team', 'region'].includes(view.level)) return null;
   const share = view.level === 'company' ? 1
     : num((nc.by_division || []).find((d) => (d.division_id || null) === (view.id || null))?.share);
   if (!(share > 0)) return null;

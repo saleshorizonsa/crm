@@ -170,6 +170,14 @@ export async function companyMonths(companyId) {
   }
   return (data || []).map((r) => ({ month: String(r.month).slice(0, 7), export_net: Number(r.export_net) || 0 }));
 }
+/**
+ * Each customer's region on its latest ERP invoice: { customer key: region } (migrations/
+ * erp_customer_regions.sql). Null before the migration or when it cannot be read: no region view then.
+ */
+export async function customerRegions(companyId) {
+  const { data, error } = await supabase.rpc('erp_customer_regions', { p_company: companyId });
+  return error ? null : data;
+}
 async function readBatchMonths(id) {
   const { data, error } = await supabase.rpc('erp_batch_months', { p_batch: id });
   if (error) fail(error);

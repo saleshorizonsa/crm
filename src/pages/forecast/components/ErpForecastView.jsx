@@ -10,12 +10,13 @@ import {
   next12Months, applyAdjustments, changesSince, previousLocked, lockDue, lockedHistory,
 } from "../../../utils/forecastAdjust";
 import { groupChoices, ownerChoices } from "../../../utils/forecastNewCustomers";
-import { listBatches, batchMonths, companyMonths, companyUsers } from "../../../services/erpService";
+import { listBatches, batchMonths, companyMonths, companyUsers, customerRegions } from "../../../services/erpService";
 import {
   pickRun, actualByMonth, actualWindow, historyBack, monthRows, soFar, customerRows, companyError, addMonths,
   parseView, viewKey, inView, backtestFor, forecastByMonth, rangeWith, historyRows, historyByMonth,
-  chartPoints, groupRows, accuracyOf, tonsByGroupMonth, newCustomersFor, withNewCustomers, teamsOf, teamTotals,
+  chartPoints, groupRows, accuracyOf, tonsByGroupMonth, newCustomersFor, withNewCustomers, teamsOf, teamTotals, regionTotals,
 } from "../../../utils/erpForecastView";
+import { regionsOf, regionName } from "../../../utils/erpRegions";
 import { exportView, exportTons, boardPdf } from "../../../utils/erpForecastExport";
 import { Note, Section, Table, Td, SAR, pctText, monthLabel, dayLabel, Btn } from "../../settings/components/erp/ui";
 import ForecastChart from "./erp/ForecastChart";
@@ -82,11 +83,15 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const [base, setBase] = useState({ loading: true });
   // All ERP sales per month: null until read. The page does not wait for it (29 Dec 2026).
   const [companyActual, setCompanyActual] = useState(null);
+  const [regionOf, setRegionOf] = useState(null); // customer key → region; null = no region view
   useEffect(() => {
     let alive = true;
     setBase({ loading: true });
     setAttrib(null);
     setCompanyActual(null);
+    setRegionOf(null);
+    setViewSel("company"); // another company has other teams, regions and salesmen
+    if (!scoped) customerRegions(companyId).then((x) => { if (alive) setRegionOf(regionsOf(x)); }).catch(() => {});
     (async () => {
       try {
         // Everything in parallel: runs, names, batches and the monthly actuals do not wait for each other.
@@ -174,7 +179,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const through = run ? String(run.data_through).slice(0, 7) : null;
   // Teams come from the reporting line (users); a division company with one manager never shows them.
   const teamOf = useMemo(() => teamsOf(base.org), [base.org]);
-  const view = useMemo(() => { const v = parseView(viewSel); return v.level === "team" ? { ...v, teamOf } : v; }, [viewSel, teamOf]);
+  const view = useMemo(() => { const v = parseView(viewSel); return v.level === "team" ? { ...v, teamOf } : v.level === "region" ? { ...v, regionOf } : v; }, [viewSel, teamOf, regionOf]);
 
   const divName = (id) => (id ? (state.divisions?.[id] || L("Division", "قسم")) : L("Unassigned", "غير مُسنَد"));
   const ownerName = (id) => (id ? (state.users?.[id] || L("Salesman", "مندوب")) : L("Unassigned", "غير مُسنَد"));
@@ -182,7 +187,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const wholeName = scoped ? (me?.role === "salesman" ? L("My customers", "عملائي") : L("My team", "فريقي")) : L("Whole company", "الشركة كاملة");
   const viewName = view.level === "company" ? wholeName
     : view.level === "division" ? `${L("Division", "القسم")}: ${divName(view.id)}`
-    : view.level === "team" ? `${L("Team", "الفريق")}: ${ownerName(view.id)}` : `${L("Salesman", "المندوب")}: ${ownerName(view.id)}`;
+    : view.level === "team" ? `${L("Team", "الفريق")}: ${ownerName(view.id)}`
+    : view.level === "region" ? `${L("Region", "المنطقة")}: ${regionName(view.id, L)}` : `${L("Salesman", "المندوب")}: ${ownerName(view.id)}`;
 
   // Model lines, and the lines with the approved adjustments (Phase B "Adjusted").
   const approvedCount = adj.rows.filter((a) => a.status === "approved").length;
@@ -195,6 +201,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
 
   const allTeams = useMemo(() => (scoped ? [] : teamTotals(lines, teamOf)), [scoped, lines, teamOf]);
   const hasTeams = allTeams.length > 0;
+  const allRegions = useMemo(() => (scoped ? [] : regionTotals(lines, regionOf)), [scoped, lines, regionOf]);
   // A company with teams and no divisions (JASCO Steels): the team takes the place of the division.
   const noDivisions = hasTeams && !allLevels.some((e) => e.level === "division" && e.id);
 
@@ -341,24 +348,26 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return customers;
-    return customers.filter((c) => [c.name, c.key, ...c.groups, state.users?.[c.owner_id], state.divisions?.[c.division_id], noDivisions ? state.users?.[teamOf.get(c.owner_id)] : null]
+    return customers.filter((c) => [c.name, c.key, ...c.groups, state.users?.[c.owner_id], state.divisions?.[c.division_id], noDivisions ? state.users?.[teamOf.get(c.owner_id)] : null, regionOf ? regionName(regionOf.get(c.key), L) : null]
       .some((x) => String(x || "").toLowerCase().includes(s)));
-  }, [customers, q, state.users, state.divisions, noDivisions, teamOf]);
+  }, [customers, q, state.users, state.divisions, noDivisions, teamOf, regionOf, language]);
 
-  // Last 12 months of each team, from the ERP lines put under salesmen by the page's rule.
-  const teamLast = useMemo(() => {
-    if (!hasTeams || !allHist || !run) return null;
+  // Last 12 months of each team (ERP lines put under salesmen by the page's rule) and of each region.
+  const lastBy = useCallback((idOf) => {
+    if (!allHist || !run) return null;
     const last = String(run.data_through).slice(0, 7);
     const from = addMonths(last, -11);
     const m = new Map();
     allHist.forEach((h) => {
       const k = String(h.month).slice(0, 7);
       if (k < from || k > last) return;
-      const id = teamOf.get(h.owner_id) || null;
+      const id = idOf(h) || null;
       m.set(id, (m.get(id) || 0) + (Number(h.net) || 0));
     });
     return m;
-  }, [hasTeams, allHist, run, teamOf]);
+  }, [allHist, run]);
+  const teamLast = useMemo(() => (hasTeams ? lastBy((h) => teamOf.get(h.owner_id)) : null), [hasTeams, lastBy, teamOf]);
+  const regionLast = useMemo(() => (regionOf ? lastBy((h) => regionOf.get(h.customer_key)) : null), [regionOf, lastBy]);
 
   const total = fcMonths.reduce((a, m) => a + (Number(m.value) || 0), 0);
   const totalTons = fcMonths.reduce((a, m) => a + (Number(m.qty) || 0), 0);
@@ -369,7 +378,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const modelLevels = new Map(levelTotals(vModelLines, detail?.backtest).map((e) => [`${e.level}${e.id || ""}`, e]));
   const blindRange = (e) => { const m = modelLevels.get(`${e.level}${e.id || ""}`); return { ...e, low: m?.low ?? null, high: m?.high ?? null }; };
   const divisions = levels.filter((e) => e.level === "division").map(blindRange).map((e) => {
-    const n = view.level === "salesman" || view.level === "team" ? null
+    const n = ["salesman", "team", "region"].includes(view.level) ? null
       : newCustomersFor(S.new_customers, { level: "division", id: e.id }, vLines.filter((l) => (l.division_id || null) === (e.id || null)), scoped);
     if (!n) return { ...e, newCustomers: 0 };
     const nm = newCustomersFor(S.new_customers, { level: "division", id: e.id }, vModelLines.filter((l) => (l.division_id || null) === (e.id || null)), scoped);
@@ -379,6 +388,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const existingTotal = total - (ncv ? ncv.value : 0);
   const salesmen = levels.filter((e) => e.level === "salesman").map(blindRange);
   const teams = view.level === "company" ? allTeams : [];
+  const regions = view.level === "company" ? allRegions : [];
   const share = (v) => (total ? pctText(v / total, 0) : "—");
   const histWait = !actual || (!scoped && !companyActual);
   const blindTotal = fcMonths.reduce((a, m) => a + (Number(m.blind) || 0), 0);
@@ -426,6 +436,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
         tiles: { next12: total, low, high, tons: totalTons, last12: last12?.months === 12 ? last12.total : null, change, error: err,
           existing: ncv ? existingTotal : null, newCustomers: ncv ? ncv.value : null },
         months: rows, groups, divisions: noDivisions ? [] : divisions, teams, teamName: noDivisions ? (c) => ownerName(teamOf.get(c.owner_id)) : null, salesmen, accuracy: acc,
+        regions: regions.map((e) => ({ ...e, name: regionName(e.id) })), regionName: allRegions.length ? (c) => regionName(regionOf.get(c.key)) : null,
         customers: customers.map((c) => ({ ...c, statusText: statusText(c.status) })),
       }, exportBase);
     } catch (e) { setExportErr(e.message); }
@@ -528,6 +539,11 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
             {hasTeams && <optgroup label={L("Team", "الفريق")}>
               {allTeams.map((e) => (
                 <option key={`t${e.id}`} value={viewKey({ level: "team", id: e.id })}>{ownerName(e.id)}</option>
+              ))}
+            </optgroup>}
+            {allRegions.length > 0 && <optgroup label={L("Region", "المنطقة")}>
+              {allRegions.map((e) => (
+                <option key={`r${e.id}`} value={viewKey({ level: "region", id: e.id })}>{regionName(e.id, L)}</option>
               ))}
             </optgroup>}
             <optgroup label={L("Salesman", "المندوب")}>
@@ -711,6 +727,22 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
               ))}
               {ncv && (
                 <tr data-testid="erpfc-team-new"><Td className="text-gray-600">{L("New customers (estimate, not split by team)", "عملاء جدد (تقدير، غير موزّع على الفرق)")}</Td>
+                  <Td right>{n0(ncv.value)}</Td><Td right>—</Td><Td right>{share(ncv.value)}</Td><Td right>—</Td></tr>
+              )}
+            </Table>
+          </Section>
+        )}
+        {regions.length > 0 && (
+          <Section title={L("By region", "حسب المنطقة")} sub={L("Next 12 months against the last 12 months. Region = where the customer's latest ERP invoice was sold.", "الأشهر الـ12 القادمة مقابل آخر 12 شهراً. المنطقة = منطقة آخر فاتورة ERP للعميل.")}>
+            <Table testid="erpfc-regions" head={[L("Region", "المنطقة"), { label: L("SAR", "ريال"), right: true }, { label: L("Tons", "طن"), right: true }, { label: L("Share", "الحصة"), right: true }, { label: L("Last 12 months, SAR", "آخر 12 شهراً، ريال"), right: true }]}>
+              {regions.map((e) => (
+                <tr key={e.id || "none"} data-testid="erpfc-region-row">
+                  <Td>{regionName(e.id, L)}</Td><Td right>{n0(e.value)}</Td><Td right>{t0(e.qty)}</Td><Td right>{share(e.value)}</Td>
+                  <Td right className="text-gray-500">{regionLast ? n0(regionLast.get(e.id || null) || 0) : "…"}</Td>
+                </tr>
+              ))}
+              {ncv && (
+                <tr data-testid="erpfc-region-new"><Td className="text-gray-600">{L("New customers (estimate, not split by region)", "عملاء جدد (تقدير، غير موزّع على المناطق)")}</Td>
                   <Td right>{n0(ncv.value)}</Td><Td right>—</Td><Td right>{share(ncv.value)}</Td><Td right>—</Td></tr>
               )}
             </Table>

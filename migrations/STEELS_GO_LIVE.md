@@ -15,8 +15,9 @@ Before: save JASCO PVC's figures (lines, net per month, forecast totals).
 2. erp_finish_batch_fast.sql
 3. forecast_source_pack.sql
 4. forecast_light_reads.sql
-5. erp_month_totals.sql, then erp_build_month_totals() once for each of the 3 PVC files
-6. erp_reconcile_fast.sql
+5. erp_month_totals.sql
+6. erp_customer_regions.sql, then erp_build_month_totals() once for each of the 3 PVC files
+7. erp_reconcile_fast.sql
 
 After: PVC's figures must equal the saved ones. If not, use the ROLLBACK notes in each file and stop.
 
