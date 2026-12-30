@@ -45,7 +45,7 @@ export function viewSheets(v) {
     { name: "Months", data: (v.months || []).map((m) => ({
       Month: m.month, ...(m.blind == null ? { "Forecast SAR": r0(m.value) } : { "Blind forecast SAR": r0(m.blind), "Customer Adjusted forecast SAR": r0(m.adjusted) }), ...(m.newCustomers == null ? {} : { "of which new customers SAR": r0(m.newCustomers) }),
       "Min / Model SAR": m.low == null ? "" : r0(m.low), "Max / Model SAR": m.high == null ? "" : r0(m.high),
-      "Forecast tons": r1(m.qty), "Same month last year SAR": m.lastYear == null ? "" : r0(m.lastYear), "Actual SAR": m.actual == null ? "" : r0(m.actual),
+      ...(m.blindQty == null ? { "Forecast tons": r1(m.qty) } : { "Blind forecast tons": r1(m.blindQty), "Customer Adjusted forecast tons": r1(m.adjustedQty) }), "Same month last year SAR": m.lastYear == null ? "" : r0(m.lastYear), "Actual SAR": m.actual == null ? "" : r0(m.actual),
     })) },
     { name: "Product groups", data: (v.groups || []).map((g) => ({
       "Product group": g.group, "Next 12 months SAR": r0(g.value), "Next 12 months tons": r1(g.qty),

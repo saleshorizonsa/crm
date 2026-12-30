@@ -292,10 +292,11 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const ncv = useMemo(() => newCustomersFor(S.new_customers, view, vLines, scoped), [S.new_customers, view, vLines, scoped]);
   const fcMonths = useMemo(() => {
     const blind = new Map(fcBlind.map((m) => [m.month, m]));
-    const adjusted = new Map(fcAdjusted.map((m) => [m.month, m.value]));
+    const adjusted = new Map(fcAdjusted.map((m) => [m.month, m]));
     return (useAdjusted ? fcAdjusted : fcBlind).map((m) => {
       const b = blind.get(m.month);
-      return { ...m, low: b?.low ?? null, high: b?.high ?? null, blind: b?.value ?? 0, adjusted: adjusted.get(m.month) ?? 0 };
+      return { ...m, low: b?.low ?? null, high: b?.high ?? null, blind: b?.value ?? 0, adjusted: adjusted.get(m.month)?.value ?? 0,
+        blindQty: b?.qty ?? 0, adjustedQty: adjusted.get(m.month)?.qty ?? 0 };
     });
   }, [fcBlind, fcAdjusted, useAdjusted]);
 
@@ -314,7 +315,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
     const by = new Map(fcMonths.map((m) => [m.month, m]));
     return monthRows(fcMonths, actual, run.data_through).map((x) => {
       const f = by.get(x.month);
-      return { ...x, qty: qty.get(x.month) || 0, newCustomers: f?.newCustomers, blind: f?.blind, adjusted: f?.adjusted };
+      return { ...x, qty: qty.get(x.month) || 0, newCustomers: f?.newCustomers, blind: f?.blind, adjusted: f?.adjusted, blindQty: f?.blindQty, adjustedQty: f?.adjustedQty };
     });
   }, [run, fcMonths, actual]);
   const done = useMemo(() => soFar(rows), [rows]);
@@ -623,7 +624,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
           </Note>
         )}
         <Table testid="erpfc-months" head={[L("Month", "الشهر"), { label: blindName, right: true },
-          { label: L("Min – Max / Model", "الأدنى – الأعلى / النموذج"), right: true }, ...(phaseB ? [{ label: adjustedName, right: true }] : []), ...(ncv ? [{ label: L("of which new customers", "منها عملاء جدد"), right: true }] : []), { label: L("Tons", "طن"), right: true }, { label: L("Same month last year", "نفس الشهر العام الماضي"), right: true },
+          { label: L("Min – Max / Model", "الأدنى – الأعلى / النموذج"), right: true }, ...(phaseB ? [{ label: adjustedName, right: true }] : []), ...(ncv ? [{ label: L("of which new customers", "منها عملاء جدد"), right: true }] : []), { label: `${blindName}${L(", tons", "، طن")}`, right: true }, ...(phaseB ? [{ label: `${adjustedName}${L(", tons", "، طن")}`, right: true }] : []), { label: L("Same month last year", "نفس الشهر العام الماضي"), right: true },
           { label: L("Actual", "الفعلي"), right: true }, { label: useAdjusted ? L("Actual vs adjusted", "الفعلي مقابل المعدّل") : L("Actual vs blind", "الفعلي مقابل الآلي"), right: true }]}>
           {rows.map((x) => (
             <tr key={x.month} data-testid="erpfc-month-row">
@@ -632,7 +633,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
               <Td right className="text-gray-500">{x.low == null ? "—" : `${n0(x.low)} – ${n0(x.high)}`}</Td>
               {phaseB && <Td right className="font-medium" data-testid="erpfc-month-adjusted">{n0(x.adjusted)}</Td>}
               {ncv && <Td right className="text-gray-600" data-testid="erpfc-month-new">{n0(x.newCustomers || 0)}</Td>}
-              <Td right className="text-gray-600">{t0(x.qty)}</Td>
+              <Td right className="text-gray-600" data-testid="erpfc-month-blind-tons">{t0(x.blindQty)}</Td>
+              {phaseB && <Td right className="text-gray-600" data-testid="erpfc-month-adjusted-tons">{t0(x.adjustedQty)}</Td>}
               <Td right className="text-gray-600">{x.lastYear == null ? "—" : n0(x.lastYear)}</Td>
               <Td right data-testid="erpfc-actual">{x.actual == null ? <span className="text-gray-400">{histWait ? "…" : L("not uploaded", "لم يُرفع")}</span> : n0(x.actual)}</Td>
               <Td right className={x.diff == null || x.inRange == null ? "" : x.inRange ? "text-emerald-700" : "text-amber-700"}>
@@ -646,7 +648,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
             <Td right className="text-gray-500 font-normal">{low == null ? "—" : `${n0(low)} – ${n0(high)}`}</Td>
             {phaseB && <Td right data-testid="erpfc-total-adjusted">{n0(adjustedTotal)}</Td>}
             {ncv && <Td right className="font-normal" data-testid="erpfc-month-new-total">{n0(ncv.value)}</Td>}
-            <Td right className="font-normal">{t0(totalTons)}</Td>
+            <Td right className="font-normal" data-testid="erpfc-total-blind-tons">{t0(rows.reduce((a, x) => a + (x.blindQty || 0), 0))}</Td>
+            {phaseB && <Td right className="font-normal" data-testid="erpfc-total-adjusted-tons">{t0(rows.reduce((a, x) => a + (x.adjustedQty || 0), 0))}</Td>}
             <Td right className="font-normal">{n0(rows.reduce((a, x) => a + (x.lastYear || 0), 0))}</Td>
             <Td right>{done ? n0(done.actual) : "—"}</Td>
             <Td right>{done ? `${done.diff >= 0 ? "+" : "−"}${n0(Math.abs(done.diff))}` : "—"}</Td>
