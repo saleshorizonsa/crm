@@ -623,12 +623,12 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
             {n0(Math.abs(done.diff))}{done.diffPct != null ? ` (${pctText(Math.abs(done.diffPct))})` : ""}.
           </Note>
         )}
-        <Table testid="erpfc-months" head={[L("Month", "الشهر"), { label: blindName, right: true },
+        <Table wrap testid="erpfc-months" head={[L("Month", "الشهر"), { label: blindName, right: true },
           { label: L("Min – Max / Model", "الأدنى – الأعلى / النموذج"), right: true }, ...(phaseB ? [{ label: adjustedName, right: true }] : []), ...(ncv ? [{ label: L("of which new customers", "منها عملاء جدد"), right: true }] : []), { label: `${blindName}${L(", tons", "، طن")}`, right: true }, ...(phaseB ? [{ label: `${adjustedName}${L(", tons", "، طن")}`, right: true }] : []), { label: L("Same month last year", "نفس الشهر العام الماضي"), right: true },
           { label: L("Actual", "الفعلي"), right: true }, { label: useAdjusted ? L("Actual vs adjusted", "الفعلي مقابل المعدّل") : L("Actual vs blind", "الفعلي مقابل الآلي"), right: true }]}>
           {rows.map((x) => (
             <tr key={x.month} data-testid="erpfc-month-row">
-              <Td>{monthLabel(x.month)}</Td>
+              <Td className="whitespace-nowrap">{monthLabel(x.month)}</Td>
               <Td right data-testid="erpfc-month-blind">{n0(x.blind)}</Td>
               <Td right className="text-gray-500">{x.low == null ? "—" : `${n0(x.low)} – ${n0(x.high)}`}</Td>
               {phaseB && <Td right className="font-medium" data-testid="erpfc-month-adjusted">{n0(x.adjusted)}</Td>}
