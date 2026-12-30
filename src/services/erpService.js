@@ -113,13 +113,20 @@ export async function importFile({ companyId, fileName, lines, headerMap, onProg
   }
   onProgress({ done, total: lines.length, stage: 'totals' });
   const { data: fin, error: fe } = await supabase.rpc('erp_finish_batch', { p_batch: batch.id });
-  if (fe) fail(fe);
+  if (fe) {
+    // The lines are in but the batch has no totals: take it out, so "nothing was kept" is true.
+    await supabase.from('erp_import_batches').delete().eq('id', batch.id);
+    fail(fe);
+  }
   const finished = Array.isArray(fin) ? fin[0] : fin;
   const inserted = finished?.row_count || 0;
   if (inserted === 0) {
     await supabase.from('erp_import_batches').delete().eq('id', batch.id);
     return { batch: null, inserted: 0, duplicates: lines.length };
   }
+  // The file's monthly totals, for the Forecast page. If this fails (or the database has no such
+  // function yet) nothing is wrong: the page then adds up the lines itself.
+  await supabase.rpc('erp_build_month_totals', { p_batch: finished.id }).then(() => {}, () => {});
   return { batch: finished, inserted, duplicates: lines.length - inserted };
 }
 export async function deleteBatch(id) {
@@ -131,7 +138,47 @@ export async function setBatchStatus(id, status) {
   if (error) fail(error);
 }
 /** A batch's months: [{ month: 'yyyy-MM', export_net, internal_net, lines }]. */
-export async function batchMonths(id) {
+// Large files (JASCO Steels: five of 40,000 lines) take a moment each: two at a time,
+// and a page that asks again while a read is running shares it.
+const monthsRunning = new Map();
+let monthsActive = 0;
+const monthsQueue = [];
+export function batchMonths(id) {
+  if (monthsRunning.has(id)) return monthsRunning.get(id);
+  const p = (async () => {
+    if (monthsActive >= 2) await new Promise((go) => { monthsQueue.push(go); });
+    else monthsActive += 1;
+    try { return await readBatchMonths(id); } finally {
+      const go = monthsQueue.shift();
+      if (go) go(); else monthsActive -= 1;
+    }
+  })().finally(() => { monthsRunning.delete(id); });
+  monthsRunning.set(id, p);
+  return p;
+}
+/**
+ * Net sales per month of all batches not rejected (migrations/forecast_light_reads.sql),
+ * in the shape of batchMonths(); null before the migration.
+ */
+export async function companyMonths(companyId) {
+  const ask = () => supabase.rpc('erp_company_months', { p_company: companyId });
+  let { data, error } = await ask();
+  if (error?.code === '57014') ({ data, error } = await ask()); // too slow once: the second try finds the data in memory
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message || '')) return null;
+    fail(error);
+  }
+  return (data || []).map((r) => ({ month: String(r.month).slice(0, 7), export_net: Number(r.export_net) || 0 }));
+}
+/**
+ * Each customer's region on its latest ERP invoice: { customer key: region } (migrations/
+ * erp_customer_regions.sql). Null before the migration or when it cannot be read: no region view then.
+ */
+export async function customerRegions(companyId) {
+  const { data, error } = await supabase.rpc('erp_customer_regions', { p_company: companyId });
+  return error ? null : data;
+}
+async function readBatchMonths(id) {
   const { data, error } = await supabase.rpc('erp_batch_months', { p_batch: id });
   if (error) fail(error);
   return (data || []).map((r) => ({ month: String(r.month).slice(0, 7), export_net: Number(r.export_net) || 0, internal_net: Number(r.internal_net) || 0, lines: Number(r.lines) || 0 }));
