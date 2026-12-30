@@ -46,12 +46,13 @@ export function Section({ title, sub, right, children, ...p }) {
 }
 
 /** A table that scrolls sideways inside its own box on a narrow screen. */
-export function Table({ head, children, testid }) {
+/** wrap: long headings go over two lines, for a table with many columns. */
+export function Table({ head, children, testid, wrap = false }) {
   return (
     <div className="overflow-x-auto border border-gray-200 rounded-md" data-testid={testid}>
       <table className="min-w-full text-sm">
         <thead className="bg-gray-50 text-gray-600">
-          <tr>{head.map((h, i) => <th key={i} className={`px-3 py-2 font-medium whitespace-nowrap ${h.right ? "text-right" : "text-left"}`}>{h.label ?? h}</th>)}</tr>
+          <tr>{head.map((h, i) => <th key={i} className={`px-3 py-2 font-medium ${wrap ? "align-bottom" : "whitespace-nowrap"} ${h.right ? "text-right" : "text-left"}`}>{h.label ?? h}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-gray-100">{children}</tbody>
       </table>
