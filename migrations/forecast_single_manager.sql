@@ -1,7 +1,7 @@
 -- ============================================================================
 -- forecast_single_manager — JASCO PVC's only manager reads the whole company's
--- forecast, as the director does. Written 2026-12-30. Applied on CRM TEST only; NOT APPLIED on the live
--- database. Needs forecast_phase_b.sql and forecast_runs_read.sql.
+-- forecast, as the director does. Written 2026-12-30. APPLIED on CRM TEST and on the live
+-- database (30 Dec 2026). Needs forecast_phase_b.sql and forecast_runs_read.sql.
 --
 -- WHY: Nader (whole company) and Mohamed Kamal (his team) saw different totals:
 -- 25 ERP customers without a salesman and the new customers estimate belong to no team.
