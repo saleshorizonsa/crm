@@ -1,7 +1,8 @@
 /**
  * Sales regions on the Forecast page (30 Dec 2026), from the region column of the ERP file.
  * A company gets the region view only when every region in its ERP lines is listed here:
- * JASCO Steels has these four; JASCO PVC has city names that still need a grouping.
+ * JASCO Steels has these four. JASCO PVC has no branches, so no region view (user, 30 Dec 2026);
+ * its city names are not listed on purpose. IMDADAT has branches: add its names when its file arrives.
  */
 const REGIONS = {
   jeddah: ['Jeddah', 'جدة'],
