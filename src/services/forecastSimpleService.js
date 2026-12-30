@@ -447,6 +447,25 @@ export function usePhaseBEnabled(active = true) {
   return active ? on : false;
 }
 
+/**
+ * Does this manager read the whole company's forecast, as its only manager
+ * (migrations/forecast_single_manager.sql)? null while asking; false for everyone
+ * else, before that file and when the question fails (he then sees his team).
+ */
+export function useSingleManager(companyId, active = true) {
+  const [ans, setAns] = useState({ companyId: null, on: null });
+  useEffect(() => {
+    if (!active || !companyId) return undefined;
+    let alive = true;
+    Promise.resolve(supabase.rpc('forecast_single_manager', { p_company: companyId }))
+      .then(({ data, error }) => { if (alive) setAns({ companyId, on: !error && data === true }); })
+      .catch(() => { if (alive) setAns({ companyId, on: false }); });
+    return () => { alive = false; };
+  }, [companyId, active]);
+  if (!active) return false;
+  return ans.companyId === companyId ? ans.on : null;
+}
+
 /** The company's runs the caller may read (no company totals for scoped users). */
 export async function runsForMe(companyId) {
   const { data, error } = await supabase.rpc('forecast_runs_for_me', { p_company: companyId });
