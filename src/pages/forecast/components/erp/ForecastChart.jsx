@@ -19,11 +19,24 @@ const short = (x) => {
 export const AVG_ACTUAL_COLOUR = "#db2777";
 
 /**
- * Month labels on the bottom axis (23 Dec 2026): every 3rd month on a chart of
- * up to 3 years, every 6th on the 6-year customer charts, every 12th beyond,
- * so labels like "Sept 2022" never run into each other.
+ * The bottom axis: every 3rd month on a chart of up to 3 years, every 6th up to
+ * 6 years, and beyond that only the year, under each January (28 Dec 2026: 20
+ * years of "Nov 2006" labels ran into each other). Labels that still do not fit,
+ * as on a phone, are left out at an even step.
  */
-export const monthTickInterval = (n) => (n <= 40 ? 2 : n <= 80 ? 5 : 11);
+export function monthAxis(points) {
+  const months = (points || []).map((p) => String(p.month));
+  const byYear = months.length > 80;
+  const step = months.length <= 40 ? 3 : 6;
+  return {
+    dataKey: "month",
+    ticks: months.filter((m, i) => (byYear ? m.slice(5, 7) === "01" : i % step === 0)),
+    tickFormatter: (m) => (byYear ? String(m).slice(0, 4) : monthLabel(m)),
+    tick: { fontSize: 11 },
+    interval: "equidistantPreserveStart",
+    minTickGap: 8,
+  };
+}
 
 /**
  * The average lines (23 Dec 2026): actual (per year as steps, or over the last
@@ -142,7 +155,7 @@ export default function ForecastChart({ points: all, L, width, height = 280, uni
   const body = (
     <ComposedChart data={points} width={width} height={width ? height : undefined} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
       <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-      <XAxis dataKey="month" tickFormatter={(m) => monthLabel(m)} tick={{ fontSize: 11 }} interval={monthTickInterval(points.length)} />
+      <XAxis {...monthAxis(points)} />
       <YAxis tickFormatter={short} tick={{ fontSize: 11 }} width={48} />
       <Tooltip
         labelFormatter={(m) => monthLabel(m)}

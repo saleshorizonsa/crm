@@ -73,6 +73,115 @@ async function all(make) {
   }
 }
 
+// ── ERP lines one year at a time (migrations/forecast_source_windows.sql) ─────
+// Every page of the all-years functions totals the whole history again: fine for
+// PVC, over the 8 s limit for JASCO Steels (207,000 lines from 2006). Before the
+// migration, readWindows() returns null and the callers read as they always did.
+const missingFn = (e) => e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message || '');
+const WINDOWS_AT_ONCE = 2;
+// One call per year (migrations/forecast_source_pack.sql): a page of 1,000 rows
+// totals its year again, so a year of 9 pages cost 9 totals. Page by page before it.
+const PACK_KIND = { forecast_source_months_between: 'months', forecast_source_orders_between: 'orders', forecast_history_for_me_between: 'mine' };
+async function readYear(fn, companyId, order, from, to, state) {
+  if (state.pack) {
+    const { data, error } = await supabase.rpc('forecast_source_pack', { p_kind: PACK_KIND[fn], p_company: companyId, p_from: from, p_to: to });
+    if (!error) return data || [];
+    if (!missingFn(error)) fail(error);
+    state.pack = false;
+  }
+  return all(() => order.reduce((q, c) => q.order(c), supabase.rpc(fn, { p_company: companyId, p_from: from, p_to: to })));
+}
+/** Calendar-year windows [from, to) covering first..last month ("yyyy-MM-01"), both included. */
+export function yearWindows(firstMonth, lastMonth) {
+  const out = [];
+  const [ly, lm] = lastMonth.split('-').map(Number);
+  const end = lm === 12 ? `${ly + 1}-01-01` : `${ly}-${String(lm + 1).padStart(2, '0')}-01`;
+  for (let from = firstMonth; from < end;) {
+    const next = `${Number(from.slice(0, 4)) + 1}-01-01`;
+    const to = next < end ? next : end;
+    out.push([from, to]);
+    from = to;
+  }
+  return out;
+}
+/** Rows of fn(p_company, p_from, p_to) from `fromMonth` to before `beforeMonth`, oldest year first; null before the migration. */
+async function readWindows(fn, companyId, order, fromMonth = null, beforeMonth = null) {
+  const wins = await historyWindows(companyId, fromMonth, beforeMonth);
+  if (!wins) return null;
+  const parts = new Array(wins.length);
+  const state = { pack: true };
+  let next = 0;
+  const worker = async () => {
+    while (next < wins.length) {
+      const i = next; next += 1;
+      // eslint-disable-next-line no-await-in-loop
+      parts[i] = await readYear(fn, companyId, order, wins[i][0], wins[i][1], state);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(WINDOWS_AT_ONCE, wins.length) }, worker));
+  return parts.flat();
+}
+/** The company's year windows between the two months; [] with no ERP data, null before the migration. */
+async function historyWindows(companyId, fromMonth = null, beforeMonth = null) {
+  const { data, error } = await supabase.rpc('forecast_source_span', { p_company: companyId });
+  if (error) { if (missingFn(error)) return null; fail(error); }
+  const span = data?.[0];
+  if (!span?.first_month) return [];
+  const first = fromMonth && fromMonth > span.first_month ? fromMonth : span.first_month;
+  return yearWindows(first, span.last_month)
+    .filter(([a]) => !beforeMonth || a < beforeMonth)
+    .map(([a, b]) => [a, beforeMonth && beforeMonth < b ? beforeMonth : b]);
+}
+// ── the page's history, light (migrations/forecast_light_reads.sql) ──────────
+// Month × customer code × product group, all a chart or list shows: 40,000 short
+// rows for 20 years of JASCO Steels instead of 118,000 per material and unit.
+const LIGHT_YEARS = 5;
+/** Year windows joined into windows of at most `n` calendar years. */
+export function joinWindows(wins, n = LIGHT_YEARS) {
+  const out = [];
+  wins.forEach(([a, b], i) => { if (i % n === 0) out.push([a, b]); else out[out.length - 1][1] = b; });
+  return out;
+}
+/** Rows as historyRows() reads them. A code's name (and the net it was picked by) is on its first row. */
+export function lightRows(pack) {
+  const info = new Map((pack?.c || []).map((c) => [c[0], c]));
+  const named = new Set();
+  return (pack?.r || []).map(([month, code, group, qty, net]) => {
+    const [, name, nameNet, groupCode, contactId, ignored, ownerId] = info.get(code) || [];
+    const first = !named.has(code);
+    named.add(code);
+    const row = {
+      month, customer_code: code, customer_name: first ? name || null : null, name_net: nameNet ?? 0, customer_group_code: groupCode || null,
+      contact_id: contactId || null, ignored: !!ignored, product_group: group, quantity: qty, net_amount: net,
+    };
+    if (ownerId) row.owner_id = ownerId;
+    return row;
+  });
+}
+/**
+ * The light history, oldest first; null before the migration. One window at a time: three
+ * at once made each other pass the 8 s limit on a small database (29 Dec 2026). A window
+ * that still passes it is read again year by year.
+ */
+async function readLight(companyId, fromMonth, beforeMonth, mine) {
+  const wins = await historyWindows(companyId, fromMonth, beforeMonth);
+  if (!wins) return null;
+  const read = ([from, to]) => supabase.rpc('forecast_history_light', { p_company: companyId, p_from: from, p_to: to, p_mine: mine });
+  const rows = [];
+  const queue = joinWindows(wins).map((w) => [w, false]);
+  while (queue.length) {
+    const [win, single] = queue.shift();
+    // eslint-disable-next-line no-await-in-loop
+    const { data, error } = await read(win);
+    if (!error) rows.push(lightRows(data));
+    else if (missingFn(error)) return null;
+    else if (error.code === '57014' && !single) queue.unshift(...wins.filter(([x]) => x >= win[0] && x < win[1]).map((w) => [w, true]));
+    else fail(error);
+  }
+  return rows.flat();
+}
+const MONTH_ORDER = ['month', 'customer_code', 'product_group', 'material_code', 'unit'];
+
 // ── price list ───────────────────────────────────────────────────────────────
 export const listPrices = (companyId) => all(() => supabase.from('price_list')
   .select('id, material_code, unit, unit_price, valid_from, source, created_by, created_at')
@@ -135,8 +244,10 @@ export async function loadForecastInputs(companyId) {
   const groupDivisions = new Map(groupList.rows.filter((g) => divisions[g.division_id])
     .map((g) => [String(g.product_group).trim(), { id: g.division_id, name: divisions[g.division_id] }]));
   const [rows, orders, flags, prices, meta, batches] = await Promise.all([
-    all(() => supabase.rpc('forecast_source_months', { p_company: companyId })),
-    all(() => supabase.rpc('forecast_source_orders', { p_company: companyId })),
+    readWindows('forecast_source_months_between', companyId, MONTH_ORDER)
+      .then((r) => r || all(() => supabase.rpc('forecast_source_months', { p_company: companyId }))),
+    readWindows('forecast_source_orders_between', companyId, ['customer_code', 'order_day'])
+      .then((r) => r || all(() => supabase.rpc('forecast_source_orders', { p_company: companyId }))),
     listSupplyFlags(companyId),
     listPrices(companyId),
     all(() => supabase.rpc('forecast_customer_meta', { p_company: companyId })),
@@ -168,14 +279,23 @@ export async function runDetail(runId) {
  * only the columns it shows, and the value back-test. Pages of lines are read
  * in parallel once the first page gives the count.
  */
+const readBacktest = (runId) => supabase.from('forecast_backtest')
+  .select('level, level_id, level_name, measure, model_wape, model_bias, bench_wape, p80_abs_error, months').eq('run_id', runId).eq('measure', 'value');
 const PAGE_LINE_COLS = 'customer_key, customer_name, contact_id, product_group, target_month, qty, value, status, division_id, owner_id, match_status';
 export async function runForPage(runId) {
+  // Every line in one call (migrations/forecast_light_reads.sql); page by page before it.
+  const [packed, test] = await Promise.all([supabase.rpc('forecast_run_lines', { p_run: runId }), readBacktest(runId)]);
+  if (!packed.error) {
+    if (test.error) fail(test.error);
+    return { lines: packed.data || [], backtest: test.data || [] };
+  }
+  if (!missingFn(packed.error)) fail(packed.error);
   const cols = (await probePhaseC()) ? `${PAGE_LINE_COLS}, ${PHASE_C_LINE_COLS.join(', ')}` : PAGE_LINE_COLS;
   const page = (from) => supabase.from('forecast_lines').select(cols, from === 0 ? { count: 'exact' } : undefined)
     .eq('run_id', runId).order('id').range(from, from + PAGE - 1);
   const [first, bt] = await Promise.all([
     page(0),
-    supabase.from('forecast_backtest').select('level, level_id, level_name, measure, model_wape, model_bias, bench_wape, p80_abs_error, months').eq('run_id', runId).eq('measure', 'value'),
+    Promise.resolve(test),
   ]);
   if (first.error) fail(first.error);
   if (bt.error) fail(bt.error);
@@ -193,6 +313,10 @@ export async function runForPage(runId) {
  * read in parallel pages once the first page gives the count.
  */
 export async function historyForPage(companyId, fromMonth, beforeMonth = null) {
+  const light = await readLight(companyId, fromMonth, beforeMonth, false);
+  if (light) return light;
+  const byYear = await readWindows('forecast_source_months_between', companyId, MONTH_ORDER, fromMonth, beforeMonth);
+  if (byYear) return byYear;
   const call = (from, count) => {
     let q = supabase.rpc('forecast_source_months', { p_company: companyId }, count ? { count: 'exact' } : undefined).gte('month', fromMonth);
     if (beforeMonth) q = q.lt('month', beforeMonth);
@@ -312,15 +436,15 @@ export function probePhaseB() {
 }
 /** Is Phase B on? `null` while the probe runs, then true / false; never probes when `active` is false. */
 export function usePhaseBEnabled(active = true) {
-  const [on, setOn] = useState(active ? null : false);
+  const [on, setOn] = useState(null);
   useEffect(() => {
-    if (!active) { setOn(false); return undefined; }
+    if (!active) { setOn(null); return undefined; }
     let alive = true;
-    setOn(null);
     probePhaseB().then((v) => { if (alive) setOn(v); });
     return () => { alive = false; };
   }, [active]);
-  return on;
+  // Never "false" for a moment while the answer is on its way: the page then read everything twice.
+  return active ? on : false;
 }
 
 /** The company's runs the caller may read (no company totals for scoped users). */
@@ -332,6 +456,10 @@ export async function runsForMe(companyId) {
 
 /** ERP history of the caller's customers (all for admin / director / head), like historyForPage, with owner_id. */
 export async function historyForMe(companyId, fromMonth, beforeMonth = null) {
+  const light = await readLight(companyId, fromMonth, beforeMonth, true);
+  if (light) return light;
+  const byYear = await readWindows('forecast_history_for_me_between', companyId, MONTH_ORDER, fromMonth, beforeMonth);
+  if (byYear) return byYear;
   const call = (from, count) => {
     let q = supabase.rpc('forecast_history_for_me', { p_company: companyId, p_from: fromMonth }, count ? { count: 'exact' } : undefined);
     if (beforeMonth) q = q.lt('month', beforeMonth);
