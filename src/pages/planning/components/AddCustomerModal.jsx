@@ -89,8 +89,9 @@ export default function AddCustomerModal({
     const { error: insertError } = await supabase.from('contacts').insert({
       company_id: adminCompany.id,
       company_name: form.company_name.trim(),
-      first_name: form.first_name.trim() || null,
-      last_name: form.last_name.trim() || null,
+      // The contact person is optional here, but the database does not accept null names.
+      first_name: form.first_name.trim(),
+      last_name: form.last_name.trim(),
       phone: form.phone.trim() || null,
       mobile: form.mobile.trim() || null,
       email: form.email.trim() || null,

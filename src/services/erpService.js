@@ -253,7 +253,8 @@ export async function unpairCustomer(companyId, code) {
 /** A new CRM customer from an ERP customer, in the ERP data's company, owned by the person creating it. */
 export async function createCustomer(companyId, name, ownerId) {
   const { data, error } = await supabase.from('contacts')
-    .insert({ company_name: name, company_id: companyId, owner_id: ownerId })
+    // first_name and last_name may not be null in the database; an ERP customer has no contact person yet.
+    .insert({ company_name: name, first_name: '', last_name: '', company_id: companyId, owner_id: ownerId })
     .select('id, company_name, first_name, last_name, company_id, owner_id').single();
   if (error) fail(error);
   return data;
