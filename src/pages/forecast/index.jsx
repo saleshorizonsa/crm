@@ -25,7 +25,7 @@ import { useLanguage }   from "../../i18n";
 import ErpForecastView from "./components/ErpForecastView";
 import { canUseErp, useErpEnabled } from "../../services/erpService";
 import {
-  canRunForecast, useForecastEnabled, usePhaseBEnabled, canLockForecast, FORECAST_SCOPED_ROLES,
+  canRunForecast, useForecastEnabled, usePhaseBEnabled, useSingleManager, canLockForecast, FORECAST_SCOPED_ROLES,
 } from "../../services/forecastSimpleService";
 
 // ── Period presets ──────────────────────────────────────────────────────────
@@ -122,8 +122,10 @@ const ForecastPage = () => {
   const erpOn = useErpEnabled(erpRole);
   const erpForecastOn = useForecastEnabled((erpRole && erpOn) || scopedRole);
   const phaseB = usePhaseBEnabled(erpForecastOn);
-  const scoped = phaseB === true && scopedRole;
-  const showErp = erpForecastOn && phaseB !== null && (scoped || (erpRole && erpOn));
+  // The only manager of a company (30 Dec 2026) sees the whole company, as the director does, and his team as a view.
+  const singleManager = useSingleManager(company?.id, phaseB === true && role === "manager");
+  const scoped = phaseB === true && scopedRole && !singleManager;
+  const showErp = erpForecastOn && phaseB !== null && singleManager !== null && (scoped || (erpRole && erpOn));
   const [view, setView] = useState("erp");
   const activeView = showErp ? view : "crm";
 
@@ -381,7 +383,7 @@ const ForecastPage = () => {
 
         {activeView === "erp" && company?.id && (
           <ErpForecastView companyId={company.id} companyName={company.name} canRun={canRunForecast(role)}
-            scoped={scoped} phaseB={phaseB === true} me={{ id: user?.id, role }} canLock={canLockForecast(role)} />
+            scoped={scoped} ownTeam={!!singleManager} phaseB={phaseB === true} me={{ id: user?.id, role }} canLock={canLockForecast(role)} />
         )}
 
         {activeView === "crm" && (<>
