@@ -60,7 +60,7 @@ const n0 = (x) => SAR(x, 0);
 const t0 = (x) => SAR(x, 0);
 const SHOW = 25;
 
-export default function ErpForecastView({ companyId, companyName, canRun, scoped = false, phaseB = false, me = null, canLock = false }) {
+export default function ErpForecastView({ companyId, companyName, canRun, scoped = false, ownTeam = false, phaseB = false, me = null, canLock = false }) {
   const { language } = useLanguage();
   const L = (en, ar) => (language === "ar" ? ar : en);
   const navigate = useNavigate();
@@ -191,6 +191,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const wholeName = scoped ? (me?.role === "salesman" ? L("My customers", "عملائي") : L("My team", "فريقي")) : L("Whole company", "الشركة كاملة");
   const viewName = view.level === "company" ? wholeName
     : view.level === "division" ? `${L("Division", "القسم")}: ${divName(view.id)}`
+    : ownTeam && view.level === "team" && view.id === me?.id ? L("My team", "فريقي")
     : view.level === "team" ? `${L("Team", "الفريق")}: ${ownerName(view.id)}`
     : view.level === "region" ? `${L("Region", "المنطقة")}: ${regionName(view.id, L)}` : `${L("Salesman", "المندوب")}: ${ownerName(view.id)}`;
 
@@ -393,6 +394,8 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const existingTotal = total - (ncv ? ncv.value : 0);
   const salesmen = levels.filter((e) => e.level === "salesman").map(blindRange);
   const teams = view.level === "company" ? allTeams : [];
+  // Customers no team has: with the new customers estimate, the difference between a team and the whole company.
+  const unowned = !scoped && view.level === "company" ? customers.filter((c) => !c.owner_id) : [];
   const regions = view.level === "company" ? allRegions : [];
   const share = (v) => (total ? pctText(v / total, 0) : "—");
   const histWait = !actual || (!scoped && !companyActual);
@@ -402,12 +405,12 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
   const adjustedName = L("Customer Adjusted forecast", "توقع العملاء المعدّل");
 
   // Phase B: the cycle.
-  const due = useMemo(() => (phaseB && !scoped ? lockDue(base.batches, base.runs) : { due: false }), [phaseB, scoped, base.batches, base.runs]);
+  const due = useMemo(() => (phaseB && !scoped && !ownTeam ? lockDue(base.batches, base.runs) : { due: false }), [phaseB, scoped, ownTeam, base.batches, base.runs]);
   const changes = useMemo(() => (prevData ? changesSince(vLines, prevData.lines.filter((l) => inView(view, l))) : null), [prevData, vLines, view]);
   const history = useMemo(() => (phaseB && !scoped ? lockedHistory(base.runs, companyActual || new Map(), lockedAdj) : []), [phaseB, scoped, base.runs, companyActual, lockedAdj]);
-  const owners = useMemo(() => ownerChoices(allLevels.filter((e) => e.level === "salesman" && e.id).map((e) => e.id), base.org, me, scoped),
-    [allLevels, base.org, me, scoped]);
-  const groupNames = useMemo(() => groupChoices((detail?.lines || []).map((l) => l.product_group || "(none)"), scoped), [detail, scoped]);
+  const owners = useMemo(() => ownerChoices(allLevels.filter((e) => e.level === "salesman" && e.id).map((e) => e.id), base.org, me, scoped || ownTeam),
+    [allLevels, base.org, me, scoped, ownTeam]);
+  const groupNames = useMemo(() => groupChoices((detail?.lines || []).map((l) => l.product_group || "(none)"), scoped || ownTeam), [detail, scoped, ownTeam]);
   const openByKG = useMemo(() => {
     const m = new Map();
     adj.rows.filter((a) => a.kind === "change" && a.status !== "rejected").forEach((a) => m.set(`${a.customer_key}\u0001${a.product_group}`, a));
@@ -536,6 +539,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
           <select value={viewSel} onChange={(e) => { setViewSel(e.target.value); setOpenKey(null); setLimit(SHOW); }}
             className="px-2 py-1.5 text-sm border border-gray-300 rounded-md min-w-[16rem]" data-testid="erpfc-view">
             <option value="company">{wholeName}</option>
+            {ownTeam && me?.id && <option value={viewKey({ level: "team", id: me.id })}>{L("My team", "فريقي")}</option>}
             {!noDivisions && <optgroup label={L("Division", "القسم")}>
               {allLevels.filter((e) => e.level === "division").map((e) => (
                 <option key={`d${e.id}`} value={viewKey({ level: "division", id: e.id })}>{divName(e.id)}</option>
@@ -596,6 +600,18 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
           </div>
         ))}
       </div>
+      {unowned.length > 0 && (
+        <p className="text-xs text-gray-500" data-testid="erpfc-unowned-note">
+          {L(`Includes ${n0(unowned.reduce((a, c) => a + c.value, 0))} SAR from ${unowned.length} ERP customers without a salesman${ncv ? ` and ${n0(ncv.value)} SAR of new customers (estimate)` : ""}. A manager's team has neither, so its total is lower.`,
+            `يشمل ${n0(unowned.reduce((a, c) => a + c.value, 0))} ريال من ${unowned.length} عميل ERP بلا مندوب${ncv ? ` و${n0(ncv.value)} ريال عملاء جدد (تقدير)` : ""}. فريق المدير لا يشمل أياً منهما، لذلك إجماليه أقل.`)}
+        </p>
+      )}
+      {ownTeam && view.level === "team" && (
+        <p className="text-xs text-gray-500" data-testid="erpfc-team-note">
+          {L("Your team's customers only. Whole company also has the ERP customers without a salesman and the new customers estimate.",
+            "عملاء فريقك فقط. تشمل الشركة كاملة أيضاً عملاء ERP بلا مندوب وتقدير العملاء الجدد.")}
+        </p>
+      )}
 
       {/* Chart */}
       <Section title={L("Actual and forecast", "الفعلي والتوقع")}
@@ -813,7 +829,7 @@ export default function ErpForecastView({ companyId, companyName, canRun, scoped
                   <td colSpan={8} className="p-2">
                     <CustomerDetail customer={c} lines={detail.lines} hist={allHist} back={customerBack} dataThrough={run.data_through} L={L} statusText={statusText}
                       canRun={canRun} lost={!!(c.contact_id && lostMap.has(c.contact_id))}
-                      adjust={phaseB && !String(c.key).startsWith("new:") ? {
+                      adjust={phaseB && !String(c.key).startsWith("new:") && (!ownTeam || teamOf.get(c.owner_id) === me?.id) ? {
                         locked: monthLocked,
                         byGroup: new Map([...openByKG.values()].filter((a) => a.customer_key === c.key).map((a) => [a.product_group, a])),
                         onPropose: propose,
