@@ -4,10 +4,11 @@ Written 29 Dec 2026, after the rehearsal on CRM TEST. Nothing here has been done
 Every step on live needs the user's yes; merging needs "approved, merge".
 
 ## Before the evening
-1. The three Steels managers check the figures on the test CRM.
+1. Not waiting for the three Steels managers (user, 30 Dec 2026): customers are adjusted or assigned later. Do not lock the forecast.
 2. Decided 29 Dec 2026: customers without a manager go to the area manager of their location
    (Jeddah Salah Ridwan, Riyadh Yahya Alawi, Dammam Ibrahim Al Sharif). Done on CRM TEST for 77 customers.
-3. Merge feat/forecast-year-windows. The app reads as before while the database files are missing.
+3. Merge feat/steels-live (30 Dec 2026: the ERP parts of feat/forecast-year-windows, WITHOUT the side menu, as the user asked).
+   The app reads as before while the database files are missing.
 
 ## Database, in this order (evening, after a backup)
 Before: save JASCO PVC's figures (lines, net per month, forecast totals).
@@ -23,7 +24,7 @@ After: PVC's figures must equal the saved ones. If not, use the ROLLBACK notes i
 
 ## Steels data
 1. Customer pairs first (824 exact names, then the 77 area customers: 65 new, 7 linked, 5 owner set), so each uploaded line finds its customer at once.
-   Check the pairs again against live: customers may have changed since 27 Dec 2026.
+   Live customers unchanged since 27 Dec 2026 (checked 30 Dec), so the pairs of CRM TEST are valid; check once more before use.
 2. Owners for customers without a salesman (37 on the test copy): only if the user agrees.
 3. Settings > ERP data > Upload, company JASCO Steels, files 1 to 5. Tick the company
    confirmation on the first file (the CRM knows no Steels codes yet).
