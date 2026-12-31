@@ -1,6 +1,6 @@
 -- ============================================================================
 -- forecast_link_sync.sql  (31 Dec 2026)
--- Applied on CRM TEST only; NOT APPLIED on the live database yet. Needs forecast_owner_sync.sql.
+-- APPLIED on CRM TEST and on the live database (31 Dec 2026). Needs forecast_owner_sync.sql.
 --
 -- An unlocked forecast follows the ERP customer's LINK (Settings > ERP data >
 -- Match customers). Until now a customer linked after Run forecast stayed under
